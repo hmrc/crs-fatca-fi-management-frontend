@@ -50,7 +50,7 @@ class IndexController @Inject() (
       subscriptionService.getSubscription(fatcaId).flatMap {
         sub =>
           if (sub.isBusiness && sub.businessName.isEmpty) {
-            logger.error(s"BusinessName is missing")
+            logger.error(s"Business Name is missing from Subscription with userId: [$fatcaId]")
             Future.successful(Redirect(controllers.routes.JourneyRecoveryController.onPageLoad()))
           } else {
             financialInstitutionsService
