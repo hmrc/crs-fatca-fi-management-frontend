@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package test.repositories
+package repositories
 
 import config.{CryptoProvider, FrontendAppConfig}
 import models.CryptoType.{randomAesKey, CryptoT}
