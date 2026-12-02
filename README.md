@@ -13,22 +13,6 @@ Link: http://localhost:10033/manage-your-crs-and-fatca-financial-institutions
 
  ---
 
-## Running Tests
-
-Run unit tests:
-
- ```
- sbt test
- ```
-
-Run integration tests:
-
- ```
- sbt it:test
- ```
-
- ---
-
 ### Dependencies
 
 | Service                       | Link                                                  |
@@ -53,9 +37,32 @@ Run integration tests:
 | crs-fatca-registration  | POST        | /registration/organisation/utr-only           |
 | crs-fatca-registration  | POST        | /subscription/read-subscription               |
 | crs-fatca-reporting     | GET         | /files/details/$subscriptionId?page=$page     |
+ ---
 
 ## Tests and prototype
 
 [View the prototype here](https://crs-fatca-prototype-019ff249bf18.herokuapp.com/)
 
 [View the journey tests here](https://github.com/hmrc/crs-fatca-fi-management-upload-ui-tests)
+
+ ---
+
+## Running Tests
+
+Run unit tests:
+
+ ```
+ sbt test
+ ```
+
+Run integration tests:
+
+ ```
+ sbt it:test
+ ```
+
+ ---
+
+### License
+
+This code is open source software licensed under the [Apache 2.0 License]("http://www.apache.org/licenses/LICENSE-2.0.html").
