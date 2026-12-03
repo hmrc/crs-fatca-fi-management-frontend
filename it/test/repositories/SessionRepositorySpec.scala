@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package test.repositories
+package repositories
 
 import config.{CryptoProvider, FrontendAppConfig}
 import models.CryptoType.{randomAesKey, CryptoT}
@@ -28,7 +28,6 @@ import org.scalatest.matchers.must.Matchers
 import org.scalatestplus.mockito.MockitoSugar
 import play.api.Configuration
 import play.api.libs.json.Json
-import repositories.SessionRepository
 import uk.gov.hmrc.crypto.Crypted
 import uk.gov.hmrc.mongo.test.DefaultPlayMongoRepositorySupport
 

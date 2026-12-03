@@ -20,7 +20,7 @@ import config.{CryptoProvider, FrontendAppConfig}
 import models.CryptoType.{randomAesKey, CryptoT}
 import models.UserAnswers
 import org.mockito.Mockito.when
-import org.mongodb.scala.model.{Filters, IndexModel}
+import org.mongodb.scala.model.Filters
 import org.scalatest.OptionValues
 import org.scalatest.concurrent.{IntegrationPatience, ScalaFutures}
 import org.scalatest.freespec.AnyFreeSpec

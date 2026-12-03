@@ -17,9 +17,10 @@
 package connectors
 
 import config.FrontendAppConfig
-import models.{IntenalIssueError, UnExpectedResponse}
-import play.api.http.Status.OK
+import models.IntenalIssueError
+import play.api.http.Status.{NOT_FOUND, OK}
 import play.api.i18n.Lang.logger
+import uk.gov.hmrc.http.HttpReads.Implicits.*
 import uk.gov.hmrc.http.client.HttpClientV2
 import uk.gov.hmrc.http.{HeaderCarrier, HttpResponse, NotFoundException, StringContextOps}
 
@@ -37,9 +38,12 @@ class FileDetailsConnector @Inject() (val config: FrontendAppConfig, val httpCli
       .flatMap {
         case responseMessage if responseMessage.status == OK =>
           Future.successful(true)
+        case responseMessage if responseMessage.status == NOT_FOUND =>
+          logger.warn(s"FileDetailsConnector: No file details found for subscriptionId: $subscriptionId")
+          Future.successful(false)
         case responseMessage =>
           logger.warn(s"FileDetailsConnector: Failed to check for recent submissions: ${responseMessage.status} and response: ${responseMessage.body}")
-          Future.failed(UnExpectedResponse)
+          Future.failed(IntenalIssueError)
       }
       .recoverWith {
         case _: NotFoundException =>

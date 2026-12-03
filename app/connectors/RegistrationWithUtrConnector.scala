@@ -20,9 +20,11 @@ import config.FrontendAppConfig
 import models.UniqueTaxpayerReference
 import play.api.Logging
 import play.api.libs.json.Json
-import uk.gov.hmrc.http._
-import uk.gov.hmrc.http.client.HttpClientV2
 import play.api.libs.ws.JsonBodyWritables.writeableOf_JsValue
+import uk.gov.hmrc.http.*
+import uk.gov.hmrc.http.HttpErrorFunctions.is2xx
+import uk.gov.hmrc.http.HttpReads.Implicits.*
+import uk.gov.hmrc.http.client.HttpClientV2
 
 import java.net.URL
 import javax.inject.Inject
@@ -39,6 +41,12 @@ class RegistrationWithUtrConnector @Inject() (val config: FrontendAppConfig, val
       .post(url"$endpoint")
       .withBody(Json.toJson(uniqueTaxpayerReference))
       .execute[HttpResponse]
+      .flatMap {
+        case response if is2xx(response.status) =>
+          Future.successful(response)
+        case response =>
+          Future.failed(new HttpException(s"Registration failed with status ${response.status}: ${response.body}", response.status))
+      }
   }
 
 }

@@ -199,12 +199,12 @@ trait Generators extends RegexConstants {
       Gen.oneOf(
         (('0' to '9') ++
           ('A' to 'Z').filterNot(_ == 'O') ++
-          ('a' to 'z').filterNot(_ == 'o')).toArray
+          ('a' to 'z').filterNot(_ == 'o')).toIndexedSeq
       )
     val alphaNoOChar: Gen[Char] =
       Gen.oneOf(
         (('A' to 'Z').filterNot(_ == 'O') ++
-          ('a' to 'z').filterNot(_ == 'o')).toArray
+          ('a' to 'z').filterNot(_ == 'o')).toIndexedSeq
       )
 
     for {

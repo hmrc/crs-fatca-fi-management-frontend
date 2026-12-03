@@ -2,7 +2,6 @@ import play.sbt.routes.RoutesKeys
 import sbt.Def
 import scoverage.ScoverageKeys
 import uk.gov.hmrc.DefaultBuildSettings
-import uk.gov.hmrc.versioning.SbtGitVersioning.autoImport
 
 lazy val appName: String = "crs-fatca-fi-management-frontend"
 ThisBuild / majorVersion := 0
@@ -42,6 +41,7 @@ lazy val root = (project in file("."))
       "-feature",
       "-Wconf:cat=deprecation:w",
       "-Wconf:cat=feature:w",
+      "-Wconf:msg=Flag.*repeatedly:s",
       "-Wconf:src=target/.*:s"
     ),
     libraryDependencies ++= AppDependencies(),

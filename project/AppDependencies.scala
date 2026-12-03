@@ -2,27 +2,27 @@ import sbt.*
 
 object AppDependencies {
 
-  private val bootstrapVersion = "10.8.0"
-  private val hmrcMongoVersion = "2.13.0"
+  private val bootstrapVersion = "10.9.0"
+  private val hmrcMongoVersion = "2.14.0"
 
-  val compile = Seq[ModuleID](
+  val compile: Seq[ModuleID] = Seq[ModuleID](
     play.sbt.PlayImport.ws,
-    "uk.gov.hmrc"       %% "play-frontend-hmrc-play-30"            % "13.12.0",
+    "uk.gov.hmrc"       %% "play-frontend-hmrc-play-30"            % "13.18.0",
     "uk.gov.hmrc"       %% "play-conditional-form-mapping-play-30" % "3.5.0",
     "uk.gov.hmrc"       %% "bootstrap-frontend-play-30"            % bootstrapVersion,
     "uk.gov.hmrc.mongo" %% "hmrc-mongo-play-30"                    % hmrcMongoVersion,
-    "com.beachape"      %% "enumeratum-play"                       % "1.9.8",
+    "com.beachape"      %% "enumeratum-play"                       % "1.9.9",
     "uk.gov.hmrc"       %% "crypto-json-play-30"                   % "8.4.0"
   )
 
-  val test = Seq(
+  val test: Seq[ModuleID] = Seq(
     "uk.gov.hmrc"          %% "bootstrap-test-play-30"  % bootstrapVersion,
     "uk.gov.hmrc.mongo"    %% "hmrc-mongo-test-play-30" % hmrcMongoVersion,
     "org.scalatestplus"    %% "scalacheck-1-15"         % "3.2.11.0",
     "org.scalatestplus"    %% "mockito-3-4"             % "3.2.10.0",
-    "org.mockito"          %% "mockito-scala"           % "2.2.3",
+    "org.mockito"          %% "mockito-scala"           % "2.2.4",
     "org.scalacheck"       %% "scalacheck"              % "1.20.0",
-    "org.jsoup"             % "jsoup"                   % "1.23.2",
+    "org.jsoup"             % "jsoup"                   % "1.24.1",
     "io.github.wolfendale" %% "scalacheck-gen-regexp"   % "1.1.0"
   ).map(_ % Test)
 
