@@ -17,16 +17,24 @@
 package connectors
 
 import base.SpecBase
+import config.FrontendAppConfig
 import generators.Generators
 import helpers.WireMockServerHandler
 import models.IntenalIssueError
+import org.mockito.ArgumentMatchers.any
+import org.mockito.Mockito.when
 import org.scalatestplus.scalacheck.ScalaCheckDrivenPropertyChecks
 import play.api.Application
 import play.api.http.Status.{INTERNAL_SERVER_ERROR, NOT_FOUND, OK}
+import org.scalatestplus.mockito.MockitoSugar
+import uk.gov.hmrc.http.{HeaderCarrier, HttpResponse, NotFoundException}
+import uk.gov.hmrc.http.client.{HttpClientV2, RequestBuilder}
+import uk.gov.hmrc.http.HttpReads
 
+import scala.concurrent.{ExecutionContext, Future}
 import scala.concurrent.ExecutionContext.Implicits.global
 
-class FileDetailsConnectorSpec extends SpecBase with WireMockServerHandler with ScalaCheckDrivenPropertyChecks with Generators {
+class FileDetailsConnectorSpec extends SpecBase with WireMockServerHandler with ScalaCheckDrivenPropertyChecks with Generators with MockitoSugar {
 
   lazy val app: Application = applicationBuilder()
     .configure(
@@ -72,6 +80,29 @@ class FileDetailsConnectorSpec extends SpecBase with WireMockServerHandler with 
       val result = connector.checkSubscriptionHasRecentSubmissions(subscriptionId)
       result.failed.futureValue mustBe an[IntenalIssueError.type]
     }
+
+    "checkSubscriptionHasRecentSubmissions should return false when the request fails with NotFoundException" in {
+      val connector = connectorWithFailedRequest(new NotFoundException("Not found"))
+
+      connector.checkSubscriptionHasRecentSubmissions("XE512345678").futureValue mustBe false
+    }
+
+    "checkSubscriptionHasRecentSubmissions should fail with IntenalIssueError when the request fails with another exception" in {
+      val connector = connectorWithFailedRequest(new RuntimeException("Request failed"))
+
+      connector.checkSubscriptionHasRecentSubmissions("XE512345678").failed.futureValue mustBe IntenalIssueError
+    }
+  }
+
+  private def connectorWithFailedRequest(exception: Exception): FileDetailsConnector = {
+    val config         = mock[FrontendAppConfig]
+    val httpClient     = mock[HttpClientV2]
+    val requestBuilder = mock[RequestBuilder]
+    when(config.crsFatcaReportingUrl).thenReturn("http://localhost")
+    when(httpClient.get(any())(any[HeaderCarrier]())).thenReturn(requestBuilder)
+    when(requestBuilder.execute[HttpResponse](any[HttpReads[HttpResponse]](), any[ExecutionContext]()))
+      .thenReturn(Future.failed(exception))
+    new FileDetailsConnector(config, httpClient)
   }
 
   private def getAllFileDetailsStubResponse: String =
