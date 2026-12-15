@@ -4,13 +4,16 @@
 
 GET         /                                                             controllers.IndexController.onPageLoad(goToYourFIs: Boolean ?= false)
 
+GET         /private-beta                                                 controllers.PrivateBetaController.onPageLoad(password: Option[String] ?= None)
+GET         /problem/service-unavailable                                  controllers.PrivateBetaController.unavailable()
+
 GET         /assets/*file                                                 controllers.Assets.versioned(path="/public", file: Asset)
 
 GET         /language/:lang                                               controllers.LanguageSwitchController.switchToLanguage(lang: String)
 
 GET         /refresh-session                                              controllers.KeepAliveController.keepAlive
 
-GET         /problem/page-unavailable                                   controllers.JourneyRecoveryController.onPageLoad()
+GET         /problem/page-unavailable                                     controllers.JourneyRecoveryController.onPageLoad()
 GET         /problem/page-unavailable                                     controllers.PageUnavailableController.onPageLoad
 
 GET         /account/sign-out-survey                                      controllers.auth.AuthController.signOut()
@@ -173,4 +176,4 @@ POST        /remove/user-access/:fiid                                     contro
 GET         /remove/other-access/:fiid                                    controllers.OtherAccessController.onPageLoad(fiid: String)
 POST        /remove/other-access                                          controllers.OtherAccessController.onSubmit()
 
-GET         /remove/fi-removed                                             controllers.FIRemovedController.onPageLoad()
+GET         /remove/fi-removed                                            controllers.FIRemovedController.onPageLoad()
