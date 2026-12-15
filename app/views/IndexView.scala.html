@@ -39,7 +39,7 @@
 ) {
     @heading(messages("index.heading"))
     @if(!details.hasFis) { @para(Html(messages("index.p1", addFILink)))}
-    @para(Html(messages("index.p2", details.fatcaId)))
+    @para(Html(messages("index.p2") + "<br>" + details.fatcaId))
 
     @if(details.hasFis) {
       @yourReportsSection(details.hasRecentSubmissions)
