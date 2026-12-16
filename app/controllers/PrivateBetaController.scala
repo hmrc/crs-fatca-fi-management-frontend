@@ -17,10 +17,12 @@
 package controllers
 
 import config.FrontendAppConfig
-import controllers.actions.PrivateBetaAccess
-import models.IdentifierType
+import models.{IdentifierType, UserAnswers}
+import pages.PrivateBetaAccessCodePage
+import play.api.Logging
 import play.api.i18n.I18nSupport
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
+import repositories.SessionRepository
 import uk.gov.hmrc.auth.core.*
 import uk.gov.hmrc.auth.core.AuthProvider.GovernmentGateway
 import uk.gov.hmrc.auth.core.retrieve.v2.Retrievals
@@ -37,60 +39,47 @@ class PrivateBetaController @Inject() (
   val controllerComponents: MessagesControllerComponents,
   override val authConnector: AuthConnector,
   config: FrontendAppConfig,
-  privateBetaAccess: PrivateBetaAccess,
+  sessionRepository: SessionRepository,
   view: ServiceUnavailableView
 )(implicit ec: ExecutionContext)
     extends FrontendBaseController
     with AuthorisedFunctions
-    with I18nSupport {
+    with I18nSupport
+    with Logging {
 
-  def onPageLoad(password: Option[String]): Action[AnyContent] = Action.async {
+  def onPageLoad(password: String): Action[AnyContent] = Action.async {
     implicit request =>
-      implicit val hc: HeaderCarrier =
-        HeaderCarrierConverter.fromRequestAndSession(request, request.session)
+      implicit val hc: HeaderCarrier = HeaderCarrierConverter.fromRequestAndSession(request, request.session)
+      authorised(AuthProviders(GovernmentGateway) and ConfidenceLevel.L50)
+        .retrieve(Retrievals.internalId and Retrievals.allEnrolments) {
 
-      if (!config.privateBetaEnabled) {
-        Future.successful(Redirect(routes.IndexController.onPageLoad()))
-      } else if (
-        config.privateBetaPassword.trim.isEmpty ||
-        !password.contains(config.privateBetaPassword)
-      ) {
-        Future.successful(Redirect(routes.PrivateBetaController.unavailable()))
-      } else {
-        authorised(AuthProviders(GovernmentGateway) and ConfidenceLevel.L50)
-          .retrieve(Retrievals.internalId and Retrievals.allEnrolments) {
+          case Some(internalId) ~ enrolments =>
+            if (enrolments.getEnrolment(config.enrolmentKey).exists(_.getIdentifier(IdentifierType.FATCAID).exists(_.value.nonEmpty))) {
+              for {
+                updatedAnswers <- Future.fromTry(
+                  UserAnswers(internalId)
+                    .set(PrivateBetaAccessCodePage, password)
+                )
+                _ <- sessionRepository.set(updatedAnswers)
+              } yield Redirect(routes.IndexController.onPageLoad())
+            } else {
+              Future.successful(
+                Redirect(
+                  s"${config.registerUrl}/private-beta",
+                  Map("password" -> Seq(password))
+                )
+              )
+            }
+          case _ =>
+            logger.warn("unable to find user id or affinity type")
+            Future.successful(Redirect(routes.UnauthorisedController.onPageLoad))
 
-            case Some(internalId) ~ enrolments =>
-              enrolments.getEnrolment(config.enrolmentKey) match {
+        } recover {
+        case _: NoActiveSession =>
+          Redirect(config.loginUrl, Map("continue" -> Seq(config.loginContinueUrl)))
 
-                case Some(enrolment) if enrolment.getIdentifier(IdentifierType.FATCAID).exists(_.value.nonEmpty) =>
-                  privateBetaAccess.remember(internalId).map {
-                    case true  => Redirect(routes.IndexController.onPageLoad())
-                    case false => Redirect(routes.PrivateBetaController.unavailable())
-                  }
-
-                case None =>
-                  Future.successful(
-                    Redirect(
-                      s"${config.registerUrl}/private-beta",
-                      Map("password" -> Seq(config.privateBetaPassword))
-                    )
-                  )
-
-                case _ =>
-                  Future.successful(Redirect(routes.PrivateBetaController.unavailable()))
-              }
-
-            case _ =>
-              Future.successful(Redirect(routes.PrivateBetaController.unavailable()))
-
-          } recover {
-          case _: NoActiveSession =>
-            Redirect(config.loginUrl, Map("continue" -> Seq(config.loginContinueUrl)))
-
-          case _: AuthorisationException =>
-            Redirect(routes.UnauthorisedController.onPageLoad)
-        }
+        case _: AuthorisationException =>
+          Redirect(routes.UnauthorisedController.onPageLoad)
       }
   }
 

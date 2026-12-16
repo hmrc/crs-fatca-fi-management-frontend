@@ -17,7 +17,7 @@
 package controllers
 
 import config.FrontendAppConfig
-import controllers.actions.IdentifierAction
+import controllers.actions.{DataRequiredAction, DataRetrievalAction, IdentifierAction}
 import models.{IndexViewModel, UserAnswers}
 import play.api.Logging
 import play.api.i18n.I18nSupport
@@ -34,6 +34,8 @@ class IndexController @Inject() (
   val controllerComponents: MessagesControllerComponents,
   sessionRepository: SessionRepository,
   identify: IdentifierAction,
+  dataRetrievalAction: DataRetrievalAction,
+  dataRequiredAction: DataRequiredAction,
   subscriptionService: SubscriptionService,
   financialInstitutionsService: FinancialInstitutionsService,
   view: IndexView,
@@ -43,9 +45,8 @@ class IndexController @Inject() (
     with Logging
     with I18nSupport {
 
-  def onPageLoad(goToYourFIs: Boolean = false): Action[AnyContent] = identify.async {
+  def onPageLoad(goToYourFIs: Boolean = false): Action[AnyContent] = (identify andThen dataRetrievalAction andThen dataRequiredAction).async {
     implicit request =>
-      sessionRepository.set(UserAnswers.apply(request.userId))
       val fatcaId = request.fatcaId
       subscriptionService.getSubscription(fatcaId).flatMap {
         sub =>
