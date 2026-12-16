@@ -33,24 +33,58 @@ import uk.gov.hmrc.play.http.HeaderCarrierConverter
 
 import scala.concurrent.{ExecutionContext, Future}
 
-trait IdentifierAction extends ActionBuilder[IdentifierRequest, AnyContent] with ActionFunction[Request, IdentifierRequest]
+trait IdentifierAction extends ActionBuilder[IdentifierRequest, AnyContent] with ActionFunction[Request, IdentifierRequest] {
+
+  def forSignOut: ActionBuilder[IdentifierRequest, AnyContent] = this
+
+}
 
 class AuthenticatedIdentifierAction @Inject() (
   override val authConnector: AuthConnector,
   config: FrontendAppConfig,
+  privateBetaAccess: PrivateBetaAccess,
   val parser: BodyParsers.Default
 )(implicit val executionContext: ExecutionContext)
     extends IdentifierAction
     with AuthorisedFunctions
     with Logging {
 
-  override def invokeBlock[A](request: Request[A], block: IdentifierRequest[A] => Future[Result]): Future[Result] = {
+  override def invokeBlock[A](request: Request[A], block: IdentifierRequest[A] => Future[Result]): Future[Result] =
+    identify(request, block, signingOut = false)
+
+  override def forSignOut: ActionBuilder[IdentifierRequest, AnyContent] =
+    new ActionBuilder[IdentifierRequest, AnyContent] {
+
+      override val parser: BodyParsers.Default =
+        AuthenticatedIdentifierAction.this.parser
+
+      override protected val executionContext: ExecutionContext =
+        AuthenticatedIdentifierAction.this.executionContext
+
+      override def invokeBlock[A](request: Request[A], block: IdentifierRequest[A] => Future[Result]): Future[Result] =
+        identify(request, block, signingOut = true)
+
+    }
+
+  private def identify[A](
+    request: Request[A],
+    block: IdentifierRequest[A] => Future[Result],
+    signingOut: Boolean
+  ): Future[Result] = {
 
     implicit val hc: HeaderCarrier = HeaderCarrierConverter.fromRequestAndSession(request, request.session)
 
     authorised(AuthProviders(GovernmentGateway) and ConfidenceLevel.L50)
       .retrieve(Retrievals.internalId and Retrievals.allEnrolments and Retrievals.affinityGroup) {
-        case Some(internalId) ~ enrolments ~ Some(affinity) => getSubscriptionId(request, enrolments, internalId, affinity, block)
+        case Some(internalId) ~ enrolments ~ Some(affinity) =>
+          if (signingOut) {
+            getSubscriptionId(request, enrolments, internalId, affinity, block)
+          } else {
+            privateBetaAccess.check(internalId) {
+              getSubscriptionId(request, enrolments, internalId, affinity, block)
+            }
+          }
+
         case _ =>
           logger.warn("Unable to retrieve internal id or affinity group")
           throw AuthorisationException.fromString("Unable to retrieve internal id or affinity group")
@@ -62,12 +96,14 @@ class AuthenticatedIdentifierAction @Inject() (
     }
   }
 
-  private def getSubscriptionId[A](request: Request[A],
-                                   enrolments: Enrolments,
-                                   internalId: String,
-                                   affinityGroup: AffinityGroup,
-                                   block: IdentifierRequest[A] => Future[Result]
+  private def getSubscriptionId[A](
+    request: Request[A],
+    enrolments: Enrolments,
+    internalId: String,
+    affinityGroup: AffinityGroup,
+    block: IdentifierRequest[A] => Future[Result]
   ): Future[Result] = {
+
     val subscriptionId: Option[String] = for {
       enrolment      <- enrolments.getEnrolment(config.enrolmentKey)
       id             <- enrolment.getIdentifier(IdentifierType.FATCAID)

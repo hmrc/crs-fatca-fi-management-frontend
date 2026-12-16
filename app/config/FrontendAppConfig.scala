@@ -53,6 +53,9 @@ class FrontendAppConfig @Inject() (configuration: Configuration) {
   private val exitSurveyBaseUrl: String = configuration.get[String]("feedback-frontend.host")
   val exitSurveyUrl: String             = s"$exitSurveyBaseUrl/feedback/$appName"
 
+  val privateBetaPassword: String = configuration.get[String]("features.privateBetaPass")
+  val privateBetaEnabled: Boolean = configuration.get[Boolean]("features.privateBetaEnabled")
+
   val languageTranslationEnabled: Boolean =
     configuration.get[Boolean]("features.welsh-translation")
 
