@@ -16,11 +16,11 @@
 
 package controllers.addFinancialInstitution
 
-import controllers.actions._
-import pages.FiidPage
+import config.FrontendAppConfig
+import controllers.actions.*
+import pages.{FiidPage, PrivateBetaAccessCodePage}
 import play.api.Logging
 import play.api.i18n.{I18nSupport, MessagesApi}
-import play.api.libs.json.Json
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
 import repositories.SessionRepository
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
@@ -39,7 +39,7 @@ class FinancialInstitutionAddedConfirmationController @Inject() (
   val controllerComponents: MessagesControllerComponents,
   view: FinancialInstitutionAddedConfirmationView,
   errorView: PageUnavailableView
-)(implicit ec: ExecutionContext)
+)(implicit ec: ExecutionContext, config: FrontendAppConfig)
     extends FrontendBaseController
     with ContactHelper
     with I18nSupport
@@ -52,13 +52,18 @@ class FinancialInstitutionAddedConfirmationController @Inject() (
         case None => Future.successful(Ok(errorView(controllers.routes.IndexController.onPageLoad().url)))
         case Some(fiIdValue) =>
           val fiName = getFinancialInstitutionName(ua)
-          sessionRepository.set(ua.copy(data = Json.obj())).map {
-            case true => Ok(view(fiName, fiIdValue))
-            case false =>
+
+          for {
+            _  <- sessionRepository.clear(request.userId)
+            ua <- Future.fromTry(request.userAnswers.set(PrivateBetaAccessCodePage, config.privateBetaPassword))
+            op <- sessionRepository.set(ua)
+          } yield
+            if (op) {
+              Ok(view(fiName, fiIdValue))
+            } else {
               logger.error(s"Failed to clear user answers after adding an FI for userId: [${request.userId}]")
               Ok(errorView(controllers.routes.IndexController.onPageLoad().url))
-
-          }
+            }
       }
   }
 
