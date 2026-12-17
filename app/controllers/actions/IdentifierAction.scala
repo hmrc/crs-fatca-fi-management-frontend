@@ -49,42 +49,16 @@ class AuthenticatedIdentifierAction @Inject() (
     with AuthorisedFunctions
     with Logging {
 
-  override def invokeBlock[A](request: Request[A], block: IdentifierRequest[A] => Future[Result]): Future[Result] =
-    identify(request, block, signingOut = false)
-
-  override def forSignOut: ActionBuilder[IdentifierRequest, AnyContent] =
-    new ActionBuilder[IdentifierRequest, AnyContent] {
-
-      override val parser: BodyParsers.Default =
-        AuthenticatedIdentifierAction.this.parser
-
-      override protected val executionContext: ExecutionContext =
-        AuthenticatedIdentifierAction.this.executionContext
-
-      override def invokeBlock[A](request: Request[A], block: IdentifierRequest[A] => Future[Result]): Future[Result] =
-        identify(request, block, signingOut = true)
-
-    }
-
-  private def identify[A](
-    request: Request[A],
-    block: IdentifierRequest[A] => Future[Result],
-    signingOut: Boolean
-  ): Future[Result] = {
+  override def invokeBlock[A](request: Request[A], block: IdentifierRequest[A] => Future[Result]): Future[Result] = {
 
     implicit val hc: HeaderCarrier = HeaderCarrierConverter.fromRequestAndSession(request, request.session)
 
     authorised(AuthProviders(GovernmentGateway) and ConfidenceLevel.L50)
       .retrieve(Retrievals.internalId and Retrievals.allEnrolments and Retrievals.affinityGroup) {
         case Some(internalId) ~ enrolments ~ Some(affinity) =>
-          if (signingOut) {
+          privateBetaAccess.check(internalId) {
             getSubscriptionId(request, enrolments, internalId, affinity, block)
-          } else {
-            privateBetaAccess.check(internalId) {
-              getSubscriptionId(request, enrolments, internalId, affinity, block)
-            }
           }
-
         case _ =>
           logger.warn("Unable to retrieve internal id or affinity group")
           throw AuthorisationException.fromString("Unable to retrieve internal id or affinity group")

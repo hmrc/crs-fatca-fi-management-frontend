@@ -133,7 +133,7 @@ class IndexControllerSpec extends SpecBase {
   }
 
   private def getApplication =
-    applicationBuilder(userAnswers = None)
+    applicationBuilder(userAnswers = Some(emptyUserAnswers))
       .overrides(
         bind[FinancialInstitutionsService].toInstance(mockFinancialInstitutionsService),
         bind[SubscriptionService].toInstance(mockSubscriptionService),
