@@ -56,8 +56,10 @@ class PrivateBetaController @Inject() (
           case Some(internalId) ~ enrolments =>
             if (enrolments.getEnrolment(config.enrolmentKey).exists(_.getIdentifier(IdentifierType.FATCAID).exists(_.value.nonEmpty))) {
               for {
+                existingAnswers <- sessionRepository.get(internalId)
                 updatedAnswers <- Future.fromTry(
-                  UserAnswers(internalId)
+                  existingAnswers
+                    .getOrElse(UserAnswers(internalId))
                     .set(PrivateBetaAccessCodePage, password)
                 )
                 _ <- sessionRepository.set(updatedAnswers)
