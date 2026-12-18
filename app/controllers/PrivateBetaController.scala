@@ -49,39 +49,46 @@ class PrivateBetaController @Inject() (
 
   def onPageLoad(password: String): Action[AnyContent] = Action.async {
     implicit request =>
-      implicit val hc: HeaderCarrier = HeaderCarrierConverter.fromRequestAndSession(request, request.session)
-      authorised(AuthProviders(GovernmentGateway) and ConfidenceLevel.L50)
-        .retrieve(Retrievals.internalId and Retrievals.allEnrolments) {
+      if (!config.privateBetaEnabled) {
+        Future.successful(Redirect(routes.IndexController.onPageLoad()))
+      } else {
+        implicit val hc: HeaderCarrier = HeaderCarrierConverter.fromRequestAndSession(request, request.session)
 
-          case Some(internalId) ~ enrolments =>
-            if (enrolments.getEnrolment(config.enrolmentKey).exists(_.getIdentifier(IdentifierType.FATCAID).exists(_.value.nonEmpty))) {
-              for {
-                existingAnswers <- sessionRepository.get(internalId)
-                updatedAnswers <- Future.fromTry(
-                  existingAnswers
-                    .getOrElse(UserAnswers(internalId))
-                    .set(PrivateBetaAccessCodePage, password)
+        authorised(AuthProviders(GovernmentGateway) and ConfidenceLevel.L50)
+          .retrieve(Retrievals.internalId and Retrievals.allEnrolments) {
+
+            case Some(internalId) ~ enrolments =>
+              if (enrolments.getEnrolment(config.enrolmentKey).exists(_.getIdentifier(IdentifierType.FATCAID).exists(_.value.nonEmpty))) {
+                for {
+                  existingAnswers <- sessionRepository.get(internalId)
+                  updatedAnswers <- Future.fromTry(
+                    existingAnswers
+                      .getOrElse(UserAnswers(internalId))
+                      .set(PrivateBetaAccessCodePage, password)
+                  )
+                  _ <- sessionRepository.set(updatedAnswers)
+                } yield Redirect(routes.IndexController.onPageLoad())
+              } else {
+                Future.successful(
+                  Redirect(
+                    s"${config.registerUrl}/private-beta",
+                    Map("password" -> Seq(password))
+                  )
                 )
-                _ <- sessionRepository.set(updatedAnswers)
-              } yield Redirect(routes.IndexController.onPageLoad())
-            } else {
-              Future.successful(
-                Redirect(
-                  s"${config.registerUrl}/private-beta",
-                  Map("password" -> Seq(password))
-                )
-              )
-            }
-          case _ =>
-            logger.warn("unable to find user id or affinity type")
-            Future.successful(Redirect(routes.UnauthorisedController.onPageLoad))
+              }
 
-        } recover {
-        case _: NoActiveSession =>
-          Redirect(config.loginUrl, Map("continue" -> Seq(config.loginContinueUrl)))
+            case _ =>
+              logger.warn("unable to find user id or affinity type")
+              Future.successful(Redirect(routes.UnauthorisedController.onPageLoad))
 
-        case _: AuthorisationException =>
-          Redirect(routes.UnauthorisedController.onPageLoad)
+          } recover {
+          case _: NoActiveSession =>
+            val continueUrl = routes.PrivateBetaController.onPageLoad(password).url
+            Redirect(config.loginUrl, Map("continue" -> Seq(continueUrl)))
+
+          case _: AuthorisationException =>
+            Redirect(routes.UnauthorisedController.onPageLoad)
+        }
       }
   }
 
