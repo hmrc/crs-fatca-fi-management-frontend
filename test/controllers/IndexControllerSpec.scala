@@ -135,8 +135,13 @@ class IndexControllerSpec extends SpecBase {
 
     "must redirect when User is migrated" in {
       val organisationSubscription =
-        UserSubscription("FATCAID", None, gbUser = true, ContactInformation(OrganisationDetails("Test Business inc"), "test@test.com", None),
-          Some(ContactInformation(OrganisationDetails("Test Business inc"), "migrated@test.com", None)))
+        UserSubscription(
+          "FATCAID",
+          None,
+          gbUser = true,
+          ContactInformation(OrganisationDetails("Test Business inc"), "test@test.com", None),
+          Some(ContactInformation(OrganisationDetails("Test Business inc"), "migrated@test.com", None))
+        )
       val orgViewModel = IndexViewModel(
         isBusiness = true,
         "subscriptionId",
