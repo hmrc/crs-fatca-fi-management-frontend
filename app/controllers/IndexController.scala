@@ -46,49 +46,62 @@ class IndexController @Inject() (
   def onPageLoad(goToYourFIs: Boolean = false): Action[AnyContent] = identify.async {
     implicit request =>
       val fatcaId = request.fatcaId
-      subscriptionService.getSubscription(fatcaId).flatMap {
-        sub =>
-          if (sub.isBusiness && sub.businessName.isEmpty) {
-            logger.error(s"Business Name is missing from Subscription with userId: [$fatcaId]")
-            Future.successful(Redirect(controllers.routes.JourneyRecoveryController.onPageLoad()))
-          } else {
-            financialInstitutionsService
-              .getListOfFinancialInstitutions(fatcaId)
-              .map(_.nonEmpty)
-              .flatMap {
-                hasFis =>
-                  fileDetailsService.checkSubscriptionHasRecentSubmissions(fatcaId).flatMap {
-                    hasRecentSubmissions =>
-                      val changeContactDetailsUrl = if (sub.isBusiness) conf.changeOrganisationDetailsUrl else conf.changeIndividualDetailsUrl
-                      val indexPageDetails =
-                        IndexViewModel(sub.isBusiness, fatcaId, changeContactDetailsUrl, sub.businessName, hasFis, hasRecentSubmissions)
+      ensureSession(request.userId).flatMap {
+        _ =>
+          subscriptionService.getSubscription(fatcaId).flatMap {
+            sub =>
+              if (sub.isBusiness && sub.businessName.isEmpty) {
+                logger.error(s"Business Name is missing from Subscription with userId: [$fatcaId]")
+                Future.successful(Redirect(controllers.routes.JourneyRecoveryController.onPageLoad()))
+              } else {
+                financialInstitutionsService
+                  .getListOfFinancialInstitutions(fatcaId)
+                  .map(_.nonEmpty)
+                  .flatMap {
+                    hasFis =>
+                      fileDetailsService.checkSubscriptionHasRecentSubmissions(fatcaId).flatMap {
+                        hasRecentSubmissions =>
+                          val changeContactDetailsUrl = if (sub.isBusiness) conf.changeOrganisationDetailsUrl else conf.changeIndividualDetailsUrl
+                          val indexPageDetails =
+                            IndexViewModel(sub.isBusiness, fatcaId, changeContactDetailsUrl, sub.businessName, hasFis, hasRecentSubmissions)
 
-                      sessionRepository.get(fatcaId) flatMap {
-                        case Some(_) =>
-                          if (goToYourFIs) {
-                            Future.successful(Redirect(controllers.routes.YourFinancialInstitutionsController.onPageLoad()))
-                          } else {
-                            Future.successful(Ok(view(indexPageDetails)))
-                          }
-                        case None =>
-                          sessionRepository.set(UserAnswers(fatcaId)) map {
-                            case true =>
+                          sessionRepository.get(fatcaId) flatMap {
+                            case Some(_) =>
                               if (goToYourFIs) {
-                                Redirect(controllers.routes.YourFinancialInstitutionsController.onPageLoad())
+                                Future.successful(Redirect(controllers.routes.YourFinancialInstitutionsController.onPageLoad()))
                               } else {
-                                Ok(view(indexPageDetails))
+                                Future.successful(Ok(view(indexPageDetails)))
                               }
-                            case false =>
-                              logger.error(s"Failed to initialize user answers for userId: [$fatcaId]")
-                              Redirect(controllers.routes.JourneyRecoveryController.onPageLoad())
+                            case None =>
+                              sessionRepository.set(UserAnswers(fatcaId)) map {
+                                case true =>
+                                  if (goToYourFIs) {
+                                    Redirect(controllers.routes.YourFinancialInstitutionsController.onPageLoad())
+                                  } else {
+                                    Ok(view(indexPageDetails))
+                                  }
+                                case false =>
+                                  logger.error(s"Failed to initialize user answers for userId: [$fatcaId]")
+                                  Redirect(controllers.routes.JourneyRecoveryController.onPageLoad())
+                              }
                           }
                       }
                   }
               }
           }
-
       }
 
   }
+
+  private def ensureSession(userId: String): Future[Unit] =
+    sessionRepository.get(userId).flatMap {
+      case Some(_) => Future.successful(())
+      case None =>
+        sessionRepository
+          .set(UserAnswers(userId))
+          .map(
+            _ => ()
+          )
+    }
 
 }
