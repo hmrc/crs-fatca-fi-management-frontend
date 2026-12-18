@@ -18,10 +18,11 @@ package controllers
 
 import config.FrontendAppConfig
 import controllers.actions.IdentifierAction
+import models.subscription.response.UserSubscription
 import models.{IndexViewModel, UserAnswers}
 import play.api.Logging
 import play.api.i18n.I18nSupport
-import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
+import play.api.mvc.{Action, AnyContent, MessagesControllerComponents, Result}
 import repositories.SessionRepository
 import services.{FileDetailsService, FinancialInstitutionsService, SubscriptionService}
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
@@ -36,6 +37,7 @@ class IndexController @Inject() (
   identify: IdentifierAction,
   subscriptionService: SubscriptionService,
   financialInstitutionsService: FinancialInstitutionsService,
+  frontendAppConfig: FrontendAppConfig,
   view: IndexView,
   fileDetailsService: FileDetailsService
 )(implicit ec: ExecutionContext, conf: FrontendAppConfig)
@@ -50,48 +52,61 @@ class IndexController @Inject() (
         _ =>
           subscriptionService.getSubscription(fatcaId).flatMap {
             sub =>
-              if (sub.isBusiness && sub.businessName.isEmpty) {
-                logger.error(s"Business Name is missing from Subscription with userId: [$fatcaId]")
-                Future.successful(Redirect(controllers.routes.JourneyRecoveryController.onPageLoad()))
-              } else {
-                financialInstitutionsService
-                  .getListOfFinancialInstitutions(fatcaId)
-                  .map(_.nonEmpty)
-                  .flatMap {
-                    hasFis =>
-                      fileDetailsService.checkSubscriptionHasRecentSubmissions(fatcaId).flatMap {
-                        hasRecentSubmissions =>
-                          val changeContactDetailsUrl = if (sub.isBusiness) conf.changeOrganisationDetailsUrl else conf.changeIndividualDetailsUrl
-                          val indexPageDetails =
-                            IndexViewModel(sub.isBusiness, fatcaId, changeContactDetailsUrl, sub.businessName, hasFis, hasRecentSubmissions)
+              subscriptionRedirect(sub) match {
+                case Some(result) => Future.successful(result)
+                case None =>
+                  financialInstitutionsService
+                    .getListOfFinancialInstitutions(fatcaId)
+                    .map(_.nonEmpty)
+                    .flatMap {
+                      hasFis =>
+                        fileDetailsService.checkSubscriptionHasRecentSubmissions(fatcaId).flatMap {
+                          hasRecentSubmissions =>
+                            val changeContactDetailsUrl = if (sub.isBusiness) conf.changeOrganisationDetailsUrl else conf.changeIndividualDetailsUrl
+                            val indexPageDetails =
+                              IndexViewModel(sub.isBusiness, fatcaId, changeContactDetailsUrl, sub.businessName, hasFis, hasRecentSubmissions)
 
-                          sessionRepository.get(fatcaId) flatMap {
-                            case Some(_) =>
-                              if (goToYourFIs) {
-                                Future.successful(Redirect(controllers.routes.YourFinancialInstitutionsController.onPageLoad()))
-                              } else {
-                                Future.successful(Ok(view(indexPageDetails)))
-                              }
-                            case None =>
-                              sessionRepository.set(UserAnswers(fatcaId)) map {
-                                case true =>
-                                  if (goToYourFIs) {
-                                    Redirect(controllers.routes.YourFinancialInstitutionsController.onPageLoad())
-                                  } else {
-                                    Ok(view(indexPageDetails))
-                                  }
-                                case false =>
-                                  logger.error(s"Failed to initialize user answers for userId: [$fatcaId]")
-                                  Redirect(controllers.routes.JourneyRecoveryController.onPageLoad())
-                              }
-                          }
-                      }
-                  }
+                            sessionRepository.get(fatcaId) flatMap {
+                              case Some(_) =>
+                                if (goToYourFIs) {
+                                  Future.successful(Redirect(controllers.routes.YourFinancialInstitutionsController.onPageLoad()))
+                                } else {
+                                  Future.successful(Ok(view(indexPageDetails)))
+                                }
+                              case None =>
+                                sessionRepository.set(UserAnswers(fatcaId)) map {
+                                  case true =>
+                                    if (goToYourFIs) {
+                                      Redirect(controllers.routes.YourFinancialInstitutionsController.onPageLoad())
+                                    } else {
+                                      Ok(view(indexPageDetails))
+                                    }
+                                  case false =>
+                                    logger.error(s"Failed to initialize user answers for userId: [$fatcaId]")
+                                    Redirect(controllers.routes.JourneyRecoveryController.onPageLoad())
+                                }
+                            }
+                        }
+                    }
               }
           }
       }
 
   }
+
+  private def subscriptionRedirect(sub: UserSubscription): Option[Result] =
+    if (isMigratedContact(sub)) {
+      logger.warn(s"Migrated user - redirecting to capture updated contact information")
+      Some(Redirect(frontendAppConfig.provideContactUrl))
+    } else if (sub.isBusiness && sub.businessName.isEmpty) {
+      logger.error("Business Name is missing from Subscription")
+      Some(Redirect(controllers.routes.JourneyRecoveryController.onPageLoad()))
+    } else {
+      None
+    }
+
+  private def isMigratedContact(sub: UserSubscription): Boolean =
+    sub.secondaryContact.exists(_.email.contains(frontendAppConfig.migrationIdentifier)) && sub.isBusiness
 
   private def ensureSession(userId: String): Future[Unit] =
     sessionRepository.get(userId).flatMap {
