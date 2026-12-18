@@ -26,11 +26,10 @@ import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks.forAll
 import pages.FiidPage
 import pages.addFinancialInstitution.NameOfFinancialInstitutionPage
 import play.api.inject.bind
-import play.api.libs.json.Json
 import play.api.test.FakeRequest
-import play.api.test.Helpers._
+import play.api.test.Helpers.*
 import repositories.SessionRepository
-import views.html.{FinancialInstitutionAddedConfirmationView, PageUnavailableView, ThereIsAProblemView}
+import views.html.{FinancialInstitutionAddedConfirmationView, PageUnavailableView}
 
 import scala.concurrent.Future
 
@@ -53,8 +52,8 @@ class FinancialInstitutionAddedConfirmationControllerSpec extends SpecBase with 
             .overrides(bind[SessionRepository].toInstance(mockSessionRepository))
             .build()
 
-          when(mockSessionRepository.set(userAnswers.copy(data = Json.obj())))
-            .thenReturn(Future.successful(true))
+          when(mockSessionRepository.clear(any())).thenReturn(Future.successful(true))
+          when(mockSessionRepository.set(any[UserAnswers])).thenReturn(Future.successful(true))
 
           running(application) {
             val request = FakeRequest(GET, routes.FinancialInstitutionAddedConfirmationController.onPageLoad.url)
@@ -77,6 +76,7 @@ class FinancialInstitutionAddedConfirmationControllerSpec extends SpecBase with 
             .overrides(bind[SessionRepository].toInstance(mockSessionRepository))
             .build()
 
+          when(mockSessionRepository.clear(any())).thenReturn(Future.successful(true))
           when(mockSessionRepository.set(any[UserAnswers])).thenReturn(Future.successful(false))
 
           running(application) {
