@@ -19,6 +19,7 @@ package controllers
 import config.FrontendAppConfig
 import controllers.actions.IdentifierAction
 import models.{IndexViewModel, UserAnswers}
+import pages.PrivateBetaAccessCodePage
 import play.api.Logging
 import play.api.i18n.I18nSupport
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
@@ -47,7 +48,7 @@ class IndexController @Inject() (
     implicit request =>
       val fatcaId = request.fatcaId
       ensureSession(request.userId).flatMap {
-        _ =>
+        userAnswers =>
           subscriptionService.getSubscription(fatcaId).flatMap {
             sub =>
               if (sub.isBusiness && sub.businessName.isEmpty) {
@@ -61,7 +62,20 @@ class IndexController @Inject() (
                     hasFis =>
                       fileDetailsService.checkSubscriptionHasRecentSubmissions(fatcaId).flatMap {
                         hasRecentSubmissions =>
-                          val changeContactDetailsUrl = if (sub.isBusiness) conf.changeOrganisationDetailsUrl else conf.changeIndividualDetailsUrl
+                          val contactDetailsUrl =
+                            if (sub.isBusiness) conf.changeOrganisationDetailsUrl
+                            else conf.changeIndividualDetailsUrl
+
+                          val changeContactDetailsUrl =
+                            if (conf.privateBetaEnabled) {
+                              userAnswers.get(PrivateBetaAccessCodePage) match {
+                                case Some(password) => s"$contactDetailsUrl?password=$password"
+                                case None           => contactDetailsUrl
+                              }
+                            } else {
+                              contactDetailsUrl
+                            }
+
                           val indexPageDetails =
                             IndexViewModel(sub.isBusiness, fatcaId, changeContactDetailsUrl, sub.businessName, hasFis, hasRecentSubmissions)
 
@@ -90,17 +104,17 @@ class IndexController @Inject() (
               }
           }
       }
-
   }
 
-  private def ensureSession(userId: String): Future[Unit] =
+  private def ensureSession(userId: String): Future[UserAnswers] =
     sessionRepository.get(userId).flatMap {
-      case Some(_) => Future.successful(())
+      case Some(userAnswers) => Future.successful(userAnswers)
       case None =>
+        val userAnswers = UserAnswers(userId)
         sessionRepository
-          .set(UserAnswers(userId))
+          .set(userAnswers)
           .map(
-            _ => ()
+            _ => userAnswers
           )
     }
 
