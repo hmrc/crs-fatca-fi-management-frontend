@@ -76,7 +76,7 @@ class YourFinancialInstitutionsViewSpec extends SpecBase with GuiceOneAppPerSuit
       getPageHeading(doc) mustEqual "You have added 1 financial institution"
       elementText(doc, ".govuk-back-link") mustEqual "Back"
       doc.body.select("dt").text() must include("Test Financial Institution")
-      doc.body.select(".govuk-summary-list__actions-list-item").html() must include(s"baseUrl/manage-reports-for-$year?fiId=12345")
+      doc.body.select(".govuk-summary-list__actions-list-item").html() must include("/problem/reporting")
     }
   }
 
