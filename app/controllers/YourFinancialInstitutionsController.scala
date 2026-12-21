@@ -17,11 +17,12 @@
 package controllers
 
 import config.FrontendAppConfig
-import controllers.actions._
+import controllers.actions.*
 import forms.addFinancialInstitution.YourFinancialInstitutionsFormProvider
 import pages.changeFinancialInstitution.ChangeFiDetailsInProgressId
-import pages.{InstitutionDetail, RemoveAreYouSurePage}
+import pages.{InstitutionDetail, PrivateBetaAccessCodePage, RemoveAreYouSurePage}
 import play.api.i18n.{I18nSupport, MessagesApi}
+import play.api.libs.json.Json
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
 import repositories.SessionRepository
 import services.{FinancialInstitutionUpdateService, FinancialInstitutionsService}
@@ -90,12 +91,29 @@ class YourFinancialInstitutionsController @Inject() (
             },
           {
             case true =>
-              financialInstitutionUpdateService
-                .clearUserAnswers(request.userAnswers)
-                .map(
-                  _ => Redirect(controllers.addFinancialInstitution.routes.AddFIController.onPageLoad)
-                )
-            case false => Future.successful(Redirect(controllers.routes.IndexController.onPageLoad()))
+              val clearAnswers =
+                if (config.privateBetaEnabled) {
+                  request.userAnswers.get(PrivateBetaAccessCodePage) match {
+                    case Some(password) =>
+                      Future
+                        .fromTry(
+                          request.userAnswers.copy(data = Json.obj()).set(PrivateBetaAccessCodePage, password)
+                        )
+                        .flatMap(sessionRepository.set)
+
+                    case None =>
+                      financialInstitutionUpdateService.clearUserAnswers(request.userAnswers)
+                  }
+                } else {
+                  financialInstitutionUpdateService.clearUserAnswers(request.userAnswers)
+                }
+
+              clearAnswers.map(
+                _ => Redirect(controllers.addFinancialInstitution.routes.AddFIController.onPageLoad)
+              )
+
+            case false =>
+              Future.successful(Redirect(controllers.routes.IndexController.onPageLoad()))
           }
         )
   }

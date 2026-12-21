@@ -20,7 +20,7 @@ import controllers.actions._
 import forms.OtherAccessFormProvider
 import models.FinancialInstitutions.FIDetail
 import models.UserAnswers
-import pages.{InstitutionDetail, OtherAccessPage}
+import pages.{InstitutionDetail, OtherAccessPage, PrivateBetaAccessCodePage}
 import play.api.i18n.{I18nSupport, MessagesApi}
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
 import repositories.SessionRepository
@@ -51,8 +51,17 @@ class OtherAccessController @Inject() (
         institutions =>
           financialInstitutionsService.getInstitutionById(institutions, fiid) match {
             case Some(institutionToRemove) =>
+              val userAnswers = UserAnswers(request.userId)
+              val initialAnswers = request.userAnswers.flatMap(_.get(PrivateBetaAccessCodePage)) match {
+                case Some(password) =>
+                  Future.fromTry(userAnswers.set(PrivateBetaAccessCodePage, password))
+                case None =>
+                  Future.successful(userAnswers)
+              }
+
               for {
-                updatedAnswers <- Future.fromTry(UserAnswers(request.userId).set(InstitutionDetail, institutionToRemove))
+                answers        <- initialAnswers
+                updatedAnswers <- Future.fromTry(answers.set(InstitutionDetail, institutionToRemove))
                 _              <- sessionRepository.set(updatedAnswers)
               } yield Ok(
                 view(formProvider(getFormKey(institutionToRemove)), institutionToRemove.IsFIUser, institutionToRemove.FIName)
@@ -62,7 +71,6 @@ class OtherAccessController @Inject() (
               Future.successful(Redirect(controllers.routes.JourneyRecoveryController.onPageLoad()))
           }
       }
-
   }
 
   def onSubmit(): Action[AnyContent] = (identify andThen getData andThen requireData).async {

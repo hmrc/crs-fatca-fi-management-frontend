@@ -30,7 +30,7 @@ import pages.addFinancialInstitution.IsRegisteredBusiness.{
 }
 import pages.addFinancialInstitution._
 import pages.changeFinancialInstitution.ChangeFiDetailsInProgressId
-import pages.{CompanyRegistrationNumberPage, QuestionPage, TrustURNPage}
+import pages.{CompanyRegistrationNumberPage, PrivateBetaAccessCodePage, QuestionPage, TrustURNPage}
 import play.api.i18n.Lang.logger
 import play.api.libs.json.Json
 import play.api.mvc.AnyContent
@@ -82,8 +82,21 @@ class FinancialInstitutionUpdateService @Inject() (
       checkGIINForChanges(userAnswers, fiDetails) ||
       checkAddressForChanges(userAnswers, fiDetails.AddressDetails)
 
-  def clearUserAnswers(userAnswers: UserAnswers): Future[Boolean] =
-    sessionRepository.set(userAnswers.copy(data = Json.obj()))
+  def clearUserAnswers(userAnswers: UserAnswers): Future[Boolean] = {
+    val clearedAnswers = userAnswers.copy(data = Json.obj())
+
+    userAnswers.get(PrivateBetaAccessCodePage) match {
+      case Some(password) =>
+        Future
+          .fromTry(
+            clearedAnswers.set(PrivateBetaAccessCodePage, password)
+          )
+          .flatMap(sessionRepository.set)
+
+      case None =>
+        sessionRepository.set(clearedAnswers)
+    }
+  }
 
   private def populateUserAnswersWithFiDetail(
     fiDetails: FIDetail,
