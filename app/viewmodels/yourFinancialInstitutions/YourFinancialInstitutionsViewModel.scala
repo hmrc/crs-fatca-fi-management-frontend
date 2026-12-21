@@ -25,7 +25,9 @@ import java.time.LocalDate
 
 object YourFinancialInstitutionsViewModel {
 
-  def getYourFinancialInstitutionsRows(institutions: Seq[FIDetail], manageReportLink: String)(implicit messages: Messages): ListWithActions = {
+  def getYourFinancialInstitutionsRows(institutions: Seq[FIDetail], manageReportLink: String, reportingDisabled: Boolean)(implicit
+    messages: Messages
+  ): ListWithActions = {
     val orderedInstitutions = orderInstitutions(institutions)
     val items = orderedInstitutions.map {
       institution =>
@@ -47,7 +49,7 @@ object YourFinancialInstitutionsViewModel {
               Some(messages("yourFinancialInstitutions.remove.hidden", institution.FIName))
             ),
             ListWithActionsAction(
-              createManageReportUrl(manageReportLink, institution.FIID),
+              if (reportingDisabled) reportingDisabledUrl else createManageReportUrl(manageReportLink, institution.FIID),
               Text(messages("yourFinancialInstitutions.link.manageReports")),
               Some(messages("yourFinancialInstitutions.manageReports.hidden", institution.FIName))
             )
@@ -58,7 +60,8 @@ object YourFinancialInstitutionsViewModel {
   }
 
   private def latestFinancialYear: Int                             = LocalDate.now().getYear - 1
-  private def createManageReportUrl(baseUrl: String, fiId: String) = controllers.routes.ReportingUnavailableController.onPageLoad().url
+  private def createManageReportUrl(baseUrl: String, fiId: String) = s"$baseUrl/manage-reports-for-$latestFinancialYear?fiId=$fiId"
+  private def reportingDisabledUrl                                 = controllers.routes.ReportingUnavailableController.onPageLoad().url
 
   private def getValueContent(name: String, fiIsRegisteredBusiness: Boolean): HtmlContent = {
     val registeredBusinessTag =

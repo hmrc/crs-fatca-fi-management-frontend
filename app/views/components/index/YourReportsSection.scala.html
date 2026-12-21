@@ -20,7 +20,14 @@
 
 @(hasRecentSubmissions: Boolean)(implicit messages: Messages)
 
-@uploadLink = {@link(controllers.routes.ReportingUnavailableController.onPageLoad().url, messages("index.uploadFile.link"),Some("upload-file"))}
+@uploadUrl = @{
+    if (appConfig.reportingDisabled)
+        controllers.routes.ReportingUnavailableController.onPageLoad().url
+    else
+        appConfig.reportingUrl
+}
+
+@uploadLink = {@link(uploadUrl, messages("index.uploadFile.link"),Some("upload-file"))}
 @submissionResultsLink = {@link(appConfig.submissionsResultsUrl, messages("index.submissionsResults.link"), Some("view-results-of-recent-submissions"))}
 <div class="govuk-!-padding-top-5">
     <h2 class="govuk-heading-m">@messages("index.yourReports.h2")</h2>
