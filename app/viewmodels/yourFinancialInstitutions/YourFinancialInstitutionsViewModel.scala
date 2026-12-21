@@ -61,7 +61,7 @@ object YourFinancialInstitutionsViewModel {
 
   private def latestFinancialYear: Int                             = LocalDate.now().getYear - 1
   private def createManageReportUrl(baseUrl: String, fiId: String) = s"$baseUrl/manage-reports-for-$latestFinancialYear?fiId=$fiId"
-  private def reportingDisabledUrl                                 = controllers.routes.ReportingUnavailableController.onPageLoad().url
+  private val reportingDisabledUrl                                 = controllers.routes.ReportingUnavailableController.onPageLoad().url
 
   private def getValueContent(name: String, fiIsRegisteredBusiness: Boolean): HtmlContent = {
     val registeredBusinessTag =

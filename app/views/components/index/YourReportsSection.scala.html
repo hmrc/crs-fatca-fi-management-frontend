@@ -32,7 +32,7 @@
 <div class="govuk-!-padding-top-5">
     <h2 class="govuk-heading-m">@messages("index.yourReports.h2")</h2>
     <p class="govuk-body govuk-!-margin-bottom-2 ">@uploadLink</p>
-    @if(hasRecentSubmissions){
+    @if(!appConfig.reportingDisabled && hasRecentSubmissions){
        <p class="govuk-body">@submissionResultsLink</p>
     }
 </div>
