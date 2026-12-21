@@ -20,6 +20,7 @@ import config.FrontendAppConfig
 import controllers.actions.IdentifierAction
 import models.subscription.response.UserSubscription
 import models.{IndexViewModel, UserAnswers}
+import pages.PrivateBetaAccessCodePage
 import play.api.Logging
 import play.api.i18n.I18nSupport
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents, Result}
@@ -40,7 +41,7 @@ class IndexController @Inject() (
   frontendAppConfig: FrontendAppConfig,
   view: IndexView,
   fileDetailsService: FileDetailsService
-)(implicit ec: ExecutionContext, conf: FrontendAppConfig)
+)(implicit ec: ExecutionContext)
     extends FrontendBaseController
     with Logging
     with I18nSupport {
@@ -49,7 +50,7 @@ class IndexController @Inject() (
     implicit request =>
       val fatcaId = request.fatcaId
       ensureSession(request.userId).flatMap {
-        _ =>
+        userAnswers =>
           subscriptionService.getSubscription(fatcaId).flatMap {
             sub =>
               subscriptionRedirect(sub) match {
@@ -62,7 +63,19 @@ class IndexController @Inject() (
                       hasFis =>
                         fileDetailsService.checkSubscriptionHasRecentSubmissions(fatcaId).flatMap {
                           hasRecentSubmissions =>
-                            val changeContactDetailsUrl = if (sub.isBusiness) conf.changeOrganisationDetailsUrl else conf.changeIndividualDetailsUrl
+                            val contactDetailsUrl =
+                              if (sub.isBusiness) frontendAppConfig.changeOrganisationDetailsUrl else frontendAppConfig.changeIndividualDetailsUrl
+
+                            val changeContactDetailsUrl =
+                              if (frontendAppConfig.privateBetaEnabled) {
+                                userAnswers.get(PrivateBetaAccessCodePage) match {
+                                  case Some(password) => s"$contactDetailsUrl?password=$password"
+                                  case None           => contactDetailsUrl
+                                }
+                              } else {
+                                contactDetailsUrl
+                              }
+
                             val indexPageDetails =
                               IndexViewModel(sub.isBusiness, fatcaId, changeContactDetailsUrl, sub.businessName, hasFis, hasRecentSubmissions)
 
@@ -91,7 +104,6 @@ class IndexController @Inject() (
               }
           }
       }
-
   }
 
   private def subscriptionRedirect(sub: UserSubscription): Option[Result] =
@@ -108,14 +120,15 @@ class IndexController @Inject() (
   private def isMigratedContact(sub: UserSubscription): Boolean =
     sub.secondaryContact.exists(_.email.contains(frontendAppConfig.migrationIdentifier)) && sub.isBusiness
 
-  private def ensureSession(userId: String): Future[Unit] =
+  private def ensureSession(userId: String): Future[UserAnswers] =
     sessionRepository.get(userId).flatMap {
-      case Some(_) => Future.successful(())
+      case Some(userAnswers) => Future.successful(userAnswers)
       case None =>
+        val userAnswers = UserAnswers(userId)
         sessionRepository
-          .set(UserAnswers(userId))
+          .set(userAnswers)
           .map(
-            _ => ()
+            _ => userAnswers
           )
     }
 
