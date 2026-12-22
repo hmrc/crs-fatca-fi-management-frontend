@@ -71,15 +71,16 @@ class FinancialInstitutionsService @Inject() (connector: FinancialInstitutionsCo
     (for {
       fiName  <- userAnswers.get(NameOfFinancialInstitutionPage)
       address <- extractAddressIncAllFields(userAnswers)
+      isFiTheUser = userAnswers.get(ReportForRegisteredBusinessPage).contains(true)
     } yield CreateFIDetails(
       FIName = fiName,
       SubscriptionID = subscriptionId,
       TINDetails = extractAndSetTinDetails(userAnswers),
       GIIN = userAnswers.get(WhatIsGIINPage).map(_.value),
-      IsFIUser = userAnswers.get(ReportForRegisteredBusinessPage).contains(true),
+      IsFIUser = isFiTheUser,
       AddressDetails = address,
-      PrimaryContactDetails = extractPrimaryContactDetails(userAnswers),
-      SecondaryContactDetails = extractSecondaryContactDetails(userAnswers)
+      PrimaryContactDetails = if (isFiTheUser) None else extractPrimaryContactDetails(userAnswers), // todo necessary?
+      SecondaryContactDetails = if (isFiTheUser) None else extractSecondaryContactDetails(userAnswers)
     )).getOrElse(throw new IllegalStateException("Unable to build FIDetail"))
 
   private def buildUpdateFiDetailsRequest(subscriptionId: String, userAnswers: UserAnswers): AmendFIDetail =
@@ -87,16 +88,17 @@ class FinancialInstitutionsService @Inject() (connector: FinancialInstitutionsCo
       fiid    <- userAnswers.get(ChangeFiDetailsInProgressId)
       fiName  <- userAnswers.get(NameOfFinancialInstitutionPage)
       address <- extractAddressIncAllFields(userAnswers)
+      isFiTheUser = userAnswers.get(ReportForRegisteredBusinessPage).contains(true)
     } yield AmendFIDetail(
       FIID = fiid,
       FIName = fiName,
       SubscriptionID = subscriptionId,
       TINDetails = Some(extractAndSetTinDetails(userAnswers)),
       GIIN = userAnswers.get(WhatIsGIINPage).map(_.value),
-      IsFIUser = userAnswers.get(ReportForRegisteredBusinessPage).contains(true),
+      IsFIUser = isFiTheUser,
       AddressDetails = address,
-      PrimaryContactDetails = extractPrimaryContactDetails(userAnswers),
-      SecondaryContactDetails = extractSecondaryContactDetails(userAnswers)
+      PrimaryContactDetails = if (isFiTheUser) None else extractPrimaryContactDetails(userAnswers),
+      SecondaryContactDetails = if (isFiTheUser) None else extractSecondaryContactDetails(userAnswers)
     )).getOrElse(throw new IllegalStateException("Unable to build FIDetail"))
 
   private def extractAndSetTinDetails(userAnswers: UserAnswers): Seq[TINDetails] =
