@@ -53,7 +53,7 @@ class IndexController @Inject() (
         userAnswers =>
           subscriptionService.getSubscription(fatcaId).flatMap {
             sub =>
-              subscriptionRedirect(sub) match {
+              subscriptionRedirect(sub, userAnswers) match {
                 case Some(result) => Future.successful(result)
                 case None =>
                   financialInstitutionsService
@@ -106,15 +106,25 @@ class IndexController @Inject() (
       }
   }
 
-  private def subscriptionRedirect(sub: UserSubscription): Option[Result] =
+  private def subscriptionRedirect(sub: UserSubscription, userAnswers: UserAnswers): Option[Result] =
     if (isMigratedContact(sub)) {
       logger.warn(s"Migrated user - redirecting to capture updated contact information")
-      Some(Redirect(frontendAppConfig.provideContactUrl))
+      Some(Redirect(redirectionUrl(userAnswers)))
     } else if (sub.isBusiness && sub.businessName.isEmpty) {
       logger.error("Business Name is missing from Subscription")
       Some(Redirect(controllers.routes.JourneyRecoveryController.onPageLoad()))
     } else {
       None
+    }
+
+  private def redirectionUrl(userAnswers: UserAnswers): String =
+    if (frontendAppConfig.privateBetaEnabled) {
+      userAnswers.get(PrivateBetaAccessCodePage) match {
+        case Some(password) => s"${frontendAppConfig.provideContactUrl}?password=$password"
+        case None           => frontendAppConfig.provideContactUrl
+      }
+    } else {
+      frontendAppConfig.provideContactUrl
     }
 
   private def isMigratedContact(sub: UserSubscription): Boolean =
