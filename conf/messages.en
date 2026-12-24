@@ -500,3 +500,8 @@ serviceUnavailable.subheading = If you’d like to take part in an online sessio
 serviceUnavailable.p3 = Email {0} with your preferred date and time between 21 December 2026 and 4 January 2027.
 serviceUnavailable.email = nimco.huseen@digital.hmrc.gov.uk
 serviceUnavailable.p4 = We value your feedback to continue improving the updated service.
+
+reportingUnavailable.title = Sorry, you cannot access this part of the service at the moment
+reportingUnavailable.heading = Sorry, you cannot access this part of the service at the moment
+reportingUnavailable.p1 = You’ll be able to send and manage reports from spring 2027.
+reportingUnavailable.p2 = You can email {0} if you have any questions.

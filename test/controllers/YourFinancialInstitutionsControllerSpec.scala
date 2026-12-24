@@ -89,7 +89,9 @@ class YourFinancialInstitutionsControllerSpec extends SpecBase with MockitoSugar
             val view            = application.injector.instanceOf[YourFinancialInstitutionsView]
             val manageReportUrl = s"http://localhost:10039/crs-fatca-manual-submission-frontend"
             val institutions =
-              YourFinancialInstitutionsViewModel.getYourFinancialInstitutionsRows(Seq(fiDetail.copy(IsFIUser = false)), manageReportUrl)(messages(application))
+              YourFinancialInstitutionsViewModel.getYourFinancialInstitutionsRows(Seq(fiDetail.copy(IsFIUser = false)), manageReportUrl, true)(
+                messages(application)
+              )
 
             status(result) mustEqual OK
             contentAsString(result) mustEqual view(form, institutions)(request, messages(application)).toString

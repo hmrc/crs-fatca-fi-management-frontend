@@ -41,7 +41,7 @@ class YourFinancialInstitutionsViewSpec extends SpecBase with GuiceOneAppPerSuit
   implicit private val messages: Messages               = messagesControllerComponentsForView.messagesApi.preferred(Seq(Lang("en")))
 
   "YourFinancialInstitutionsView" - {
-    "should render page components" in {
+    "should render page components with reportingDisabled as false" in {
 
       val summaryListViewModel =
         YourFinancialInstitutionsViewModel.getYourFinancialInstitutionsRows(
@@ -65,7 +65,8 @@ class YourFinancialInstitutionsViewSpec extends SpecBase with GuiceOneAppPerSuit
               SecondaryContactDetails = None
             )
           ),
-          "baseUrl"
+          "baseUrl",
+          false
         )
 
       val renderedHtml = view(form, summaryListViewModel)
@@ -77,6 +78,44 @@ class YourFinancialInstitutionsViewSpec extends SpecBase with GuiceOneAppPerSuit
       elementText(doc, ".govuk-back-link") mustEqual "Back"
       doc.body.select("dt").text() must include("Test Financial Institution")
       doc.body.select(".govuk-summary-list__actions-list-item").html() must include(s"baseUrl/manage-reports-for-$year?fiId=12345")
+    }
+    "should render page components with reportingDisabled as true" in {
+
+      val summaryListViewModel =
+        YourFinancialInstitutionsViewModel.getYourFinancialInstitutionsRows(
+          Seq(
+            FIDetail(
+              FIID = "12345",
+              FIName = "Test Financial Institution",
+              SubscriptionID = "sub12345",
+              TINDetails = None,
+              GIIN = None,
+              IsFIUser = false,
+              AddressDetails = AddressDetails(
+                AddressLine1 = "123 Test Street",
+                AddressLine2 = Some("Test City"),
+                AddressLine3 = None,
+                AddressLine4 = None,
+                CountryCode = Some("GB"),
+                PostalCode = Some("AB12 3CD")
+              ),
+              PrimaryContactDetails = None,
+              SecondaryContactDetails = None
+            )
+          ),
+          "baseUrl",
+          true
+        )
+
+      val renderedHtml = view(form, summaryListViewModel)
+
+      lazy val doc = Jsoup.parse(renderedHtml.body)
+
+      getWindowTitle(doc) must include("Manage your financial institutions")
+      getPageHeading(doc) mustEqual "You have added 1 financial institution"
+      elementText(doc, ".govuk-back-link") mustEqual "Back"
+      doc.body.select("dt").text() must include("Test Financial Institution")
+      doc.body.select(".govuk-summary-list__actions-list-item").html() must include("/problem/reporting")
     }
   }
 

@@ -77,7 +77,7 @@ class YourFinancialInstitutionsController @Inject() (
         answersWithoutRemoveFI <- Future.fromTry(request.userAnswers.remove(InstitutionDetail))
         answersWithoutChangeFI <- Future.fromTry(answersWithoutRemoveFI.remove(ChangeFiDetailsInProgressId))
         _                      <- sessionRepository.set(answersWithoutChangeFI)
-      } yield Ok(view(form, getYourFinancialInstitutionsRows(updatedInstitutions, config.manageReport), removedInstitutionName))
+      } yield Ok(view(form, getYourFinancialInstitutionsRows(updatedInstitutions, config.manageReport, config.reportingDisabled), removedInstitutionName))
   }
 
   def onSubmit(): Action[AnyContent] = (identify andThen getData andThen requireData).async {
@@ -87,7 +87,7 @@ class YourFinancialInstitutionsController @Inject() (
         .fold(
           formWithErrors =>
             financialInstitutionsService.getListOfFinancialInstitutions(request.fatcaId) map {
-              institutions => Ok(view(formWithErrors, getYourFinancialInstitutionsRows(institutions, config.manageReport)))
+              institutions => Ok(view(formWithErrors, getYourFinancialInstitutionsRows(institutions, config.manageReport, config.reportingDisabled)))
             },
           {
             case true =>
