@@ -52,6 +52,8 @@ class IndexControllerSpec extends SpecBase {
   when(mockAppConfig.changeOrganisationDetailsUrl) thenReturn "/change-contact/organisation/details"
   when(mockAppConfig.feedbackUrl(any[RequestHeader]())) thenReturn "test"
   when(mockAppConfig.changeAnswersCacheTtl).thenReturn(3600L)
+  when(mockAppConfig.migrationIdentifier).thenReturn("migrated")
+  when(mockAppConfig.provideContactUrl).thenReturn("testurl")
 
   when(mockFinancialInstitutionsService.getListOfFinancialInstitutions(any())(any[HeaderCarrier](), any[ExecutionContext]()))
     .thenReturn(Future.successful(testFiDetails))
@@ -128,6 +130,39 @@ class IndexControllerSpec extends SpecBase {
 
         status(result) mustEqual OK
         contentAsString(result) mustEqual view(orgViewModel)(request, messages(application)).toString
+      }
+    }
+
+    "must redirect when User is migrated" in {
+      val organisationSubscription =
+        UserSubscription(
+          "FATCAID",
+          None,
+          gbUser = true,
+          ContactInformation(OrganisationDetails("Test Business inc"), "test@test.com", None),
+          Some(ContactInformation(OrganisationDetails("Test Business inc"), "migrated@test.com", None))
+        )
+      val orgViewModel = IndexViewModel(
+        isBusiness = true,
+        "subscriptionId",
+        "/change-contact/organisation/details",
+        Some("Test Business inc"),
+        hasFis = true,
+        hasRecentSubmissions = true
+      )
+
+      when(mockSubscriptionService.getSubscription(any())(any[HeaderCarrier](), any[ExecutionContext]()))
+        .thenReturn(Future.successful(organisationSubscription))
+
+      val application = getApplication
+
+      running(application) {
+        val request = FakeRequest(GET, routes.IndexController.onPageLoad().url)
+        val result  = route(application, request).value
+        val view    = application.injector.instanceOf[IndexView]
+
+        status(result) mustEqual SEE_OTHER
+        redirectLocation(result) mustBe Some("testurl")
       }
     }
   }
