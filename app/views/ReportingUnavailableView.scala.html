@@ -31,5 +31,5 @@
 
     <h1 class="govuk-heading-l">@messages("reportingUnavailable.heading")</h1>
     @para(Html(messages("reportingUnavailable.p1")))
-    @para(Html(messages("reportingUnavailable.p2", link(s"mailto:${appConfig.emailEnquiries}", "enquiries.email", openInNewWindow = true))))
+    @para(Html(messages("reportingUnavailable.p2", link(s"mailto:${appConfig.emailEnquiries}", "enquiries.email"))))
 }
