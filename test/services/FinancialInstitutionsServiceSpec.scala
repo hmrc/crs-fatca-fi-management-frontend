@@ -21,12 +21,25 @@ import connectors.FinancialInstitutionsConnector
 import generators.{ModelGenerators, UserAnswersGenerator}
 import models.FinancialInstitutions.{FIDetail, SubmitFIDetailsResponse}
 import models.UserAnswers
+import models.email.ContactEmailInfo
 import models.error.ApiError.UnexpectedResponse
 import models.readFIs.response.ViewFIDetailsResponse
-import org.mockito.ArgumentMatchers.any
-import org.mockito.MockitoSugar.when
+import models.subscription.request.{ContactInformation, IndividualDetails, OrganisationDetails}
+import models.subscription.response.UserSubscription
+import org.mockito.ArgumentMatchers.{any, eq => eqTo}
+import org.mockito.Mockito.{never, reset, times, verify, when}
+import org.scalatest.BeforeAndAfterEach
 import org.scalatestplus.mockito.MockitoSugar._
 import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks
+import pages.addFinancialInstitution.IsRegisteredBusiness.ReportForRegisteredBusinessPage
+import pages.addFinancialInstitution.{
+  FirstContactEmailPage,
+  FirstContactNamePage,
+  NameOfFinancialInstitutionPage,
+  SecondContactEmailPage,
+  SecondContactExistsPage,
+  SecondContactNamePage
+}
 import pages.changeFinancialInstitution.ChangeFiDetailsInProgressId
 import play.api.http.Status.OK
 import play.api.libs.json._
@@ -35,12 +48,94 @@ import uk.gov.hmrc.http.{HeaderCarrier, HttpResponse}
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.{ExecutionContext, Future}
 
-class FinancialInstitutionsServiceSpec extends SpecBase with ModelGenerators with UserAnswersGenerator with ScalaCheckPropertyChecks {
+class FinancialInstitutionsServiceSpec extends SpecBase with ModelGenerators with UserAnswersGenerator with ScalaCheckPropertyChecks with BeforeAndAfterEach {
 
   val mockConnector: FinancialInstitutionsConnector = mock[FinancialInstitutionsConnector]
-  val sut                                           = new FinancialInstitutionsService(mockConnector)
+  val mockSubscriptionService: SubscriptionService  = mock[SubscriptionService]
+  val mockEmailService: EmailService                = mock[EmailService]
+
+  val sut = new FinancialInstitutionsService(
+    mockConnector,
+    mockSubscriptionService,
+    mockEmailService
+  )
 
   implicit override val hc: HeaderCarrier = HeaderCarrier()
+
+  private val testSubscriptionId = "XE5123456789"
+
+  private val firstUserContact  = ContactEmailInfo("Ben White", "ben@example.com")
+  private val secondUserContact = ContactEmailInfo("John Smith", "john@example.com")
+  private val firstFiContact    = ContactEmailInfo("Jane Brown", "jane@example.com")
+  private val secondFiContact   = ContactEmailInfo("Ashley Green", "ashley@example.com")
+
+  private val userSubscription = UserSubscription(
+    crfaReference = testSubscriptionId,
+    tradingName = Some(testBusinessName),
+    gbUser = true,
+    primaryContact = ContactInformation(
+      OrganisationDetails(firstUserContact.name),
+      firstUserContact.email,
+      None
+    ),
+    secondaryContact = None
+  )
+
+  private val userSubscriptionWithSecondContact = userSubscription.copy(
+    secondaryContact = Some(
+      ContactInformation(
+        OrganisationDetails(secondUserContact.name),
+        secondUserContact.email,
+        None
+      )
+    )
+  )
+
+  private val firstFiContactAnswers = userAnswersForAddFI
+    .withPage(ReportForRegisteredBusinessPage, false)
+    .withPage(NameOfFinancialInstitutionPage, fiName)
+    .withPage(FirstContactNamePage, firstFiContact.name)
+    .withPage(FirstContactEmailPage, firstFiContact.email)
+    .withPage(SecondContactExistsPage, false)
+    .removePage(SecondContactNamePage)
+    .removePage(SecondContactEmailPage)
+
+  private val bothFiContactAnswers = firstFiContactAnswers
+    .withPage(SecondContactExistsPage, true)
+    .withPage(SecondContactNamePage, secondFiContact.name)
+    .withPage(SecondContactEmailPage, secondFiContact.email)
+
+  private val registeredBusinessAnswers = userAnswersForAddUserAsFI
+    .withPage(ReportForRegisteredBusinessPage, true)
+    .withPage(NameOfFinancialInstitutionPage, fiName)
+
+  override def beforeEach(): Unit = {
+    reset(mockConnector)
+    reset(mockSubscriptionService)
+    reset(mockEmailService)
+    super.beforeEach()
+  }
+
+  private def stubSuccessfulFiCreation(): Unit = {
+    when(mockConnector.addFI(any())(any[HeaderCarrier](), any[ExecutionContext]()))
+      .thenReturn(Future.successful(SubmitFIDetailsResponse(testFiid)))
+
+    ()
+  }
+
+  private def stubSubscription(subscription: UserSubscription): Unit = {
+    when(mockSubscriptionService.getSubscription(eqTo(testSubscriptionId))(any[HeaderCarrier](), any[ExecutionContext]()))
+      .thenReturn(Future.successful(subscription))
+
+    ()
+  }
+
+  private def stubEmailResponse(emails: List[String]): Unit = {
+    when(mockEmailService.sendAddFiEmails(any(), any(), any(), any(), any())(any[HeaderCarrier]()))
+      .thenReturn(Future.successful(emails))
+
+    ()
+  }
 
   "FinancialInstitutionsService" - {
 
@@ -73,6 +168,7 @@ class FinancialInstitutionsServiceSpec extends SpecBase with ModelGenerators wit
     }
 
     "getFinancialInstitution" - {
+
       "must return financial institution details" in {
         val fiId                  = "some-fiid"
         val subscriptionId        = "XE5123456789"
@@ -85,7 +181,6 @@ class FinancialInstitutionsServiceSpec extends SpecBase with ModelGenerators wit
         val result = sut.getFinancialInstitution(subscriptionId, fiId)
 
         result.futureValue.value mustBe testFiDetail
-
       }
 
       "must return None when there is no financial institution details" in {
@@ -121,19 +216,270 @@ class FinancialInstitutionsServiceSpec extends SpecBase with ModelGenerators wit
 
       sut.getInstitutionById(fiDetails, fiid) mustBe Some(testFiDetail)
       sut.getInstitutionById(fiDetails, noFiid) mustBe None
-
     }
 
-    "addFinancialInstitution adds FI details" in {
-      val subscriptionId = "XE5123456789"
+    "addFinancialInstitution" - {
 
-      val mockResponse = Future.successful(SubmitFIDetailsResponse(testFiid))
+      "must successfully add FI details" in {
+        stubSuccessfulFiCreation()
+        stubSubscription(userSubscription)
+        stubEmailResponse(List(firstUserContact.email))
 
-      forAll(fiNotRegistered.arbitrary) {
-        (userAnswers: UserAnswers) =>
-          when(mockConnector.addFI(any())(any[HeaderCarrier](), any[ExecutionContext]())).thenReturn(mockResponse)
-          val result = sut.addFinancialInstitution(subscriptionId, userAnswers)
-          result.futureValue mustBe SubmitFIDetailsResponse(testFiid)
+        forAll(fiNotRegistered.arbitrary) {
+          (userAnswers: UserAnswers) =>
+            val result = sut.addFinancialInstitution(testSubscriptionId, userAnswers)
+
+            result.futureValue mustBe AddedFinancialInstitution(
+              testFiid,
+              List(firstUserContact.email)
+            )
+        }
+      }
+
+      "must send confirmation emails to the first user contact and first FI contact" in {
+        val expectedEmails = List(firstUserContact.email, firstFiContact.email)
+
+        stubSuccessfulFiCreation()
+        stubSubscription(userSubscription)
+        stubEmailResponse(expectedEmails)
+
+        val result = sut.addFinancialInstitution(testSubscriptionId, firstFiContactAnswers).futureValue
+
+        result mustBe AddedFinancialInstitution(testFiid, expectedEmails)
+
+        verify(mockSubscriptionService, times(1)).getSubscription(
+          eqTo(testSubscriptionId)
+        )(any[HeaderCarrier](), any[ExecutionContext]())
+
+        verify(mockEmailService, times(1)).sendAddFiEmails(
+          eqTo(List(firstUserContact)),
+          eqTo(List(firstFiContact)),
+          eqTo(testBusinessName),
+          eqTo(fiName),
+          eqTo(testFiid)
+        )(any[HeaderCarrier]())
+      }
+
+      "must send confirmation emails to both user contacts and both FI contacts" in {
+        val expectedEmails = List(
+          firstUserContact.email,
+          secondUserContact.email,
+          firstFiContact.email,
+          secondFiContact.email
+        )
+
+        stubSuccessfulFiCreation()
+        stubSubscription(userSubscriptionWithSecondContact)
+        stubEmailResponse(expectedEmails)
+
+        val result = sut.addFinancialInstitution(testSubscriptionId, bothFiContactAnswers).futureValue
+
+        result mustBe AddedFinancialInstitution(testFiid, expectedEmails)
+
+        verify(mockEmailService, times(1)).sendAddFiEmails(
+          eqTo(List(firstUserContact, secondUserContact)),
+          eqTo(List(firstFiContact, secondFiContact)),
+          eqTo(testBusinessName),
+          eqTo(fiName),
+          eqTo(testFiid)
+        )(any[HeaderCarrier]())
+      }
+
+      "must send confirmation emails to both user contacts only when the FI is the registered business" in {
+        val expectedEmails = List(firstUserContact.email, secondUserContact.email)
+
+        stubSuccessfulFiCreation()
+        stubSubscription(userSubscriptionWithSecondContact)
+        stubEmailResponse(expectedEmails)
+
+        val result = sut.addFinancialInstitution(testSubscriptionId, registeredBusinessAnswers).futureValue
+
+        result mustBe AddedFinancialInstitution(testFiid, expectedEmails)
+
+        verify(mockEmailService, times(1)).sendAddFiEmails(
+          eqTo(List(firstUserContact, secondUserContact)),
+          eqTo(List.empty[ContactEmailInfo]),
+          eqTo(testBusinessName),
+          eqTo(fiName),
+          eqTo(testFiid)
+        )(any[HeaderCarrier]())
+      }
+
+      "must send a confirmation email to the first user contact only when the FI is the registered business with no second contact" in {
+        val expectedEmails = List(firstUserContact.email)
+
+        stubSuccessfulFiCreation()
+        stubSubscription(userSubscription)
+        stubEmailResponse(expectedEmails)
+
+        val result = sut.addFinancialInstitution(testSubscriptionId, registeredBusinessAnswers).futureValue
+
+        result mustBe AddedFinancialInstitution(testFiid, expectedEmails)
+
+        verify(mockEmailService, times(1)).sendAddFiEmails(
+          eqTo(List(firstUserContact)),
+          eqTo(List.empty[ContactEmailInfo]),
+          eqTo(testBusinessName),
+          eqTo(fiName),
+          eqTo(testFiid)
+        )(any[HeaderCarrier]())
+      }
+
+      "must exclude FI contacts when the FI is the registered business even if FI contact details exist in user answers" in {
+        val answers = bothFiContactAnswers
+          .withPage(ReportForRegisteredBusinessPage, true)
+
+        val expectedEmails = List(firstUserContact.email, secondUserContact.email)
+
+        stubSuccessfulFiCreation()
+        stubSubscription(userSubscriptionWithSecondContact)
+        stubEmailResponse(expectedEmails)
+
+        val result = sut.addFinancialInstitution(testSubscriptionId, answers).futureValue
+
+        result mustBe AddedFinancialInstitution(testFiid, expectedEmails)
+
+        verify(mockEmailService, times(1)).sendAddFiEmails(
+          eqTo(List(firstUserContact, secondUserContact)),
+          eqTo(List.empty[ContactEmailInfo]),
+          eqTo(testBusinessName),
+          eqTo(fiName),
+          eqTo(testFiid)
+        )(any[HeaderCarrier]())
+      }
+
+      "must use the organisation contact name when trading name is missing" in {
+        val subscriptionWithoutTradingName = userSubscription.copy(tradingName = None)
+        val expectedEmails                 = List(firstUserContact.email, firstFiContact.email)
+
+        stubSuccessfulFiCreation()
+        stubSubscription(subscriptionWithoutTradingName)
+        stubEmailResponse(expectedEmails)
+
+        val result = sut.addFinancialInstitution(testSubscriptionId, firstFiContactAnswers).futureValue
+
+        result mustBe AddedFinancialInstitution(testFiid, expectedEmails)
+
+        verify(mockEmailService, times(1)).sendAddFiEmails(
+          eqTo(List(firstUserContact)),
+          eqTo(List(firstFiContact)),
+          eqTo(firstUserContact.name),
+          eqTo(fiName),
+          eqTo(testFiid)
+        )(any[HeaderCarrier]())
+      }
+
+      "must use the individual's full name when the subscription contains individual contact details" in {
+        val individualSubscription = userSubscription.copy(
+          tradingName = None,
+          primaryContact = ContactInformation(
+            IndividualDetails("Ben", "White"),
+            firstUserContact.email,
+            None
+          )
+        )
+
+        val expectedEmails = List(firstUserContact.email, firstFiContact.email)
+
+        stubSuccessfulFiCreation()
+        stubSubscription(individualSubscription)
+        stubEmailResponse(expectedEmails)
+
+        val result = sut.addFinancialInstitution(testSubscriptionId, firstFiContactAnswers).futureValue
+
+        result mustBe AddedFinancialInstitution(testFiid, expectedEmails)
+
+        verify(mockEmailService, times(1)).sendAddFiEmails(
+          eqTo(List(firstUserContact)),
+          eqTo(List(firstFiContact)),
+          eqTo(firstUserContact.name),
+          eqTo(fiName),
+          eqTo(testFiid)
+        )(any[HeaderCarrier]())
+      }
+
+      "must return only the email addresses successfully issued by the email service" in {
+        val expectedEmails = List(
+          firstUserContact.email,
+          firstFiContact.email,
+          secondFiContact.email
+        )
+
+        stubSuccessfulFiCreation()
+        stubSubscription(userSubscriptionWithSecondContact)
+        stubEmailResponse(expectedEmails)
+
+        val result = sut.addFinancialInstitution(testSubscriptionId, bothFiContactAnswers).futureValue
+
+        result mustBe AddedFinancialInstitution(testFiid, expectedEmails)
+
+        verify(mockEmailService, times(1)).sendAddFiEmails(
+          eqTo(List(firstUserContact, secondUserContact)),
+          eqTo(List(firstFiContact, secondFiContact)),
+          eqTo(testBusinessName),
+          eqTo(fiName),
+          eqTo(testFiid)
+        )(any[HeaderCarrier]())
+      }
+
+      "must successfully add the FI and return an empty email list when the email service fails" in {
+        stubSuccessfulFiCreation()
+        stubSubscription(userSubscription)
+
+        when(mockEmailService.sendAddFiEmails(any(), any(), any(), any(), any())(any[HeaderCarrier]()))
+          .thenReturn(Future.failed(UnexpectedResponse))
+
+        val result = sut.addFinancialInstitution(testSubscriptionId, firstFiContactAnswers).futureValue
+
+        result mustBe AddedFinancialInstitution(testFiid, List.empty[String])
+
+        verify(mockEmailService, times(1)).sendAddFiEmails(
+          any(),
+          any(),
+          any(),
+          any(),
+          any()
+        )(any[HeaderCarrier]())
+      }
+
+      "must successfully add the FI and return an empty email list when subscription retrieval fails" in {
+        stubSuccessfulFiCreation()
+
+        when(mockSubscriptionService.getSubscription(any())(any[HeaderCarrier](), any[ExecutionContext]()))
+          .thenReturn(Future.failed(UnexpectedResponse))
+
+        val result = sut.addFinancialInstitution(testSubscriptionId, firstFiContactAnswers).futureValue
+
+        result mustBe AddedFinancialInstitution(testFiid, List.empty[String])
+
+        verify(mockEmailService, never()).sendAddFiEmails(
+          any(),
+          any(),
+          any(),
+          any(),
+          any()
+        )(any[HeaderCarrier]())
+      }
+
+      "must not retrieve subscription details or send confirmation emails when FI creation fails" in {
+        when(mockConnector.addFI(any())(any[HeaderCarrier](), any[ExecutionContext]()))
+          .thenReturn(Future.failed(UnexpectedResponse))
+
+        val result = sut.addFinancialInstitution(testSubscriptionId, firstFiContactAnswers)
+
+        result.failed.futureValue mustBe UnexpectedResponse
+
+        verify(mockSubscriptionService, never()).getSubscription(
+          any()
+        )(any[HeaderCarrier](), any[ExecutionContext]())
+
+        verify(mockEmailService, never()).sendAddFiEmails(
+          any(),
+          any(),
+          any(),
+          any(),
+          any()
+        )(any[HeaderCarrier]())
       }
     }
 
@@ -158,12 +504,6 @@ class FinancialInstitutionsServiceSpec extends SpecBase with ModelGenerators wit
       result.futureValue mustBe ()
     }
 
-  }
-
-  private def createViewFIDetailsResponse(fiDetails: Seq[FIDetail]): JsObject = {
-    val fiDetailsJsObject       = Json.obj(("FIDetails", JsArray(fiDetails.map(Json.toJson(_)))))
-    val responseDetailsJsObject = Json.obj(("ResponseDetails", fiDetailsJsObject))
-    Json.obj(("ViewFIDetails", responseDetailsJsObject))
   }
 
 }

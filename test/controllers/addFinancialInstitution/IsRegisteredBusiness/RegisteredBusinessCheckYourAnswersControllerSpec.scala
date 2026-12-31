@@ -19,33 +19,50 @@ package controllers.addFinancialInstitution.IsRegisteredBusiness
 import base.SpecBase
 import controllers.routes
 import generators.{ModelGenerators, UserAnswersGenerator}
-import models.FinancialInstitutions.SubmitFIDetailsResponse
 import models.UserAnswers
 import navigation.{FakeNavigator, Navigator}
 import org.jsoup.Jsoup
+import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.{times, verify, when}
+import org.mockito.Mockito.{reset, times, verify, when}
+import org.scalatest.BeforeAndAfterEach
 import org.scalatestplus.mockito.MockitoSugar.mock
 import org.scalatestplus.scalacheck.ScalaCheckPropertyChecks.forAll
-import pages.addFinancialInstitution.IsRegisteredBusiness.FetchedRegisteredAddressPage
+import pages.addFinancialInstitution.IsRegisteredBusiness.{FetchedRegisteredAddressPage, ReportForRegisteredBusinessPage}
+import pages.addFinancialInstitution.NameOfFinancialInstitutionPage
+import pages.{ConfirmationEmailsPage, FiidPage}
 import play.api.inject.bind
-import play.api.libs.json.Json
 import play.api.mvc.Call
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
-import repositories.ChangeUserAnswersRepository
-import services.FinancialInstitutionsService
-import uk.gov.hmrc.govukfrontend.views.viewmodels.summarylist.SummaryList
+import repositories.{ChangeUserAnswersRepository, SessionRepository}
+import services.{AddedFinancialInstitution, FinancialInstitutionsService}
 import uk.gov.hmrc.http.HeaderCarrier
 import viewmodels.govuk.SummaryListFluency
 
 import scala.concurrent.{ExecutionContext, Future}
 
-class RegisteredBusinessCheckYourAnswersControllerSpec extends SpecBase with SummaryListFluency with ModelGenerators with UserAnswersGenerator {
+class RegisteredBusinessCheckYourAnswersControllerSpec
+    extends SpecBase
+    with SummaryListFluency
+    with ModelGenerators
+    with UserAnswersGenerator
+    with BeforeAndAfterEach {
 
-  val list: SummaryList                                              = SummaryListViewModel(Seq.empty)
-  val mockFinancialInstitutionsService: FinancialInstitutionsService = mock[FinancialInstitutionsService]
-  val mockChangeUserAnswersRepository: ChangeUserAnswersRepository   = mock[ChangeUserAnswersRepository]
+  private val mockFinancialInstitutionsService = mock[FinancialInstitutionsService]
+  private val mockChangeUserAnswersRepository  = mock[ChangeUserAnswersRepository]
+  private val mockSessionRepository            = mock[SessionRepository]
+
+  private val registeredBusinessAnswers = userAnswersForAddUserAsFI
+    .withPage(ReportForRegisteredBusinessPage, true)
+    .withPage(NameOfFinancialInstitutionPage, fiName)
+
+  override def beforeEach(): Unit = {
+    reset(mockFinancialInstitutionsService)
+    reset(mockChangeUserAnswersRepository)
+    reset(mockSessionRepository)
+    super.beforeEach()
+  }
 
   "RegisteredBusinessCheckYourAnswers Controller" - {
 
@@ -132,14 +149,21 @@ class RegisteredBusinessCheckYourAnswersControllerSpec extends SpecBase with Sum
     }
 
     "confirmAndAdd" - {
-      "must redirect to financial-institution-added when create fi call is successful" in {
+
+      "must save the FI ID and first user contact email address and redirect to the confirmation page" in {
+        val confirmationEmails = List("firstuser@example.com")
+
         when(mockChangeUserAnswersRepository.clear(any())).thenReturn(Future.successful(true))
+        when(mockSessionRepository.set(any[UserAnswers]())).thenReturn(Future.successful(true))
+
         when(mockFinancialInstitutionsService.addFinancialInstitution(any(), any())(any[HeaderCarrier](), any[ExecutionContext]()))
-          .thenReturn(Future.successful(SubmitFIDetailsResponse(testFiid)))
-        val application = applicationBuilder(userAnswers = Some(emptyUserAnswers.copy(data = Json.obj(("key", "value")))))
+          .thenReturn(Future.successful(AddedFinancialInstitution(testFiid, confirmationEmails)))
+
+        val application = applicationBuilder(userAnswers = Some(registeredBusinessAnswers))
           .overrides(
             bind[FinancialInstitutionsService].toInstance(mockFinancialInstitutionsService),
-            bind[ChangeUserAnswersRepository].toInstance(mockChangeUserAnswersRepository)
+            bind[ChangeUserAnswersRepository].toInstance(mockChangeUserAnswersRepository),
+            bind[SessionRepository].toInstance(mockSessionRepository)
           )
           .build()
 
@@ -151,12 +175,100 @@ class RegisteredBusinessCheckYourAnswersControllerSpec extends SpecBase with Sum
 
           status(result) mustEqual SEE_OTHER
           redirectLocation(result).value mustEqual controllers.addFinancialInstitution.routes.FinancialInstitutionAddedConfirmationController.onPageLoad.url
+
+          val answersCaptor = ArgumentCaptor.forClass(classOf[UserAnswers])
+
+          verify(mockSessionRepository, times(1)).set(answersCaptor.capture())
           verify(mockChangeUserAnswersRepository, times(1)).clear(any())
 
+          val savedAnswers = answersCaptor.getValue
+
+          savedAnswers.get(FiidPage) mustBe Some(testFiid)
+          savedAnswers.get(ConfirmationEmailsPage) mustBe Some(confirmationEmails)
         }
       }
 
-      "must redirect to pageUnavailable page for a GET when the user answers data is empty" in {
+      "must save the FI ID and both user contact email addresses in the correct order when the FI is the registered business" in {
+        val confirmationEmails = List(
+          "firstuser@example.com",
+          "seconduser@example.com"
+        )
+
+        when(mockChangeUserAnswersRepository.clear(any())).thenReturn(Future.successful(true))
+        when(mockSessionRepository.set(any[UserAnswers]())).thenReturn(Future.successful(true))
+
+        when(mockFinancialInstitutionsService.addFinancialInstitution(any(), any())(any[HeaderCarrier](), any[ExecutionContext]()))
+          .thenReturn(Future.successful(AddedFinancialInstitution(testFiid, confirmationEmails)))
+
+        val application = applicationBuilder(userAnswers = Some(registeredBusinessAnswers))
+          .overrides(
+            bind[FinancialInstitutionsService].toInstance(mockFinancialInstitutionsService),
+            bind[ChangeUserAnswersRepository].toInstance(mockChangeUserAnswersRepository),
+            bind[SessionRepository].toInstance(mockSessionRepository)
+          )
+          .build()
+
+        running(application) {
+          val request =
+            FakeRequest(POST, controllers.addFinancialInstitution.registeredBusiness.routes.RegisteredBusinessCheckYourAnswersController.confirmAndAdd().url)
+
+          val result = route(application, request).value
+
+          status(result) mustEqual SEE_OTHER
+          redirectLocation(result).value mustEqual controllers.addFinancialInstitution.routes.FinancialInstitutionAddedConfirmationController.onPageLoad.url
+
+          val answersCaptor = ArgumentCaptor.forClass(classOf[UserAnswers])
+
+          verify(mockSessionRepository, times(1)).set(answersCaptor.capture())
+          verify(mockChangeUserAnswersRepository, times(1)).clear(any())
+
+          val savedAnswers = answersCaptor.getValue
+
+          savedAnswers.get(FiidPage) mustBe Some(testFiid)
+          savedAnswers.get(ConfirmationEmailsPage) mustBe Some(confirmationEmails)
+          savedAnswers.get(ReportForRegisteredBusinessPage) mustBe Some(true)
+        }
+      }
+
+      "must save the FI ID and an empty email list when no confirmation emails were issued" in {
+        val confirmationEmails = List.empty[String]
+
+        when(mockChangeUserAnswersRepository.clear(any())).thenReturn(Future.successful(true))
+        when(mockSessionRepository.set(any[UserAnswers]())).thenReturn(Future.successful(true))
+
+        when(mockFinancialInstitutionsService.addFinancialInstitution(any(), any())(any[HeaderCarrier](), any[ExecutionContext]()))
+          .thenReturn(Future.successful(AddedFinancialInstitution(testFiid, confirmationEmails)))
+
+        val application = applicationBuilder(userAnswers = Some(registeredBusinessAnswers))
+          .overrides(
+            bind[FinancialInstitutionsService].toInstance(mockFinancialInstitutionsService),
+            bind[ChangeUserAnswersRepository].toInstance(mockChangeUserAnswersRepository),
+            bind[SessionRepository].toInstance(mockSessionRepository)
+          )
+          .build()
+
+        running(application) {
+          val request =
+            FakeRequest(POST, controllers.addFinancialInstitution.registeredBusiness.routes.RegisteredBusinessCheckYourAnswersController.confirmAndAdd().url)
+
+          val result = route(application, request).value
+
+          status(result) mustEqual SEE_OTHER
+          redirectLocation(result).value mustEqual controllers.addFinancialInstitution.routes.FinancialInstitutionAddedConfirmationController.onPageLoad.url
+
+          val answersCaptor = ArgumentCaptor.forClass(classOf[UserAnswers])
+
+          verify(mockSessionRepository, times(1)).set(answersCaptor.capture())
+          verify(mockChangeUserAnswersRepository, times(1)).clear(any())
+
+          val savedAnswers = answersCaptor.getValue
+
+          savedAnswers.get(FiidPage) mustBe Some(testFiid)
+          savedAnswers.get(ConfirmationEmailsPage) mustBe Some(List.empty[String])
+        }
+      }
+
+      "must redirect to pageUnavailable page for a POST when the user answers data is empty" in {
         val application = applicationBuilder(userAnswers = Option(emptyUserAnswers)).build()
 
         running(application) {

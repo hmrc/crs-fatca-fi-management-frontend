@@ -18,9 +18,9 @@ package controllers.addFinancialInstitution
 
 import config.FrontendAppConfig
 import controllers.actions.*
-import pages.{FiidPage, PrivateBetaAccessCodePage}
+import pages.{ConfirmationEmailsPage, FiidPage, PrivateBetaAccessCodePage}
 import play.api.Logging
-import play.api.i18n.{I18nSupport, MessagesApi}
+import play.api.i18n.{I18nSupport, Messages, MessagesApi}
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
 import repositories.SessionRepository
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
@@ -51,7 +51,8 @@ class FinancialInstitutionAddedConfirmationController @Inject() (
       ua.get(FiidPage) match {
         case None => Future.successful(Ok(errorView(controllers.routes.IndexController.onPageLoad().url)))
         case Some(fiIdValue) =>
-          val fiName = getFinancialInstitutionName(ua)
+          val fiName             = getFinancialInstitutionName(ua)
+          val confirmationEmails = formatEmailAddresses(ua.get(ConfirmationEmailsPage).getOrElse(Nil))
 
           for {
             _  <- sessionRepository.clear(request.userId)
@@ -59,12 +60,20 @@ class FinancialInstitutionAddedConfirmationController @Inject() (
             op <- sessionRepository.set(ua)
           } yield
             if (op) {
-              Ok(view(fiName, fiIdValue))
+              Ok(view(fiName, fiIdValue, confirmationEmails))
             } else {
               logger.error(s"Failed to clear user answers after adding an FI for userId: [${request.userId}]")
               Ok(errorView(controllers.routes.IndexController.onPageLoad().url))
             }
       }
   }
+
+  private def formatEmailAddresses(emails: List[String])(implicit messages: Messages): Option[String] =
+    emails match {
+      case Nil          => None
+      case email :: Nil => Some(email)
+      case _ =>
+        Some(messages("financialInstitutionAddedConfirmation.emailAddresses", emails.init.mkString(", "), emails.last))
+    }
 
 }
