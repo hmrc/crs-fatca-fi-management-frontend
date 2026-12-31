@@ -43,6 +43,8 @@ class FrontendAppConfig @Inject() (configuration: Configuration) {
   lazy val registrationUrl: String              = configuration.get[Service]("microservice.services.crs-fatca-registration").baseUrl
   lazy val fIManagementUrl: String              = configuration.get[Service]("microservice.services.crs-fatca-fi-management").baseUrl
   lazy val crsFatcaReportingUrl: String         = configuration.get[Service]("microservice.services.crs-fatca-reporting").baseUrl
+  lazy val emailUrl: String                     = s"${configuration.get[Service]("microservice.services.email").baseUrl}/hmrc/email"
+  lazy val emailSendForce: Boolean              = configuration.get[Boolean]("microservice.services.email.force")
   lazy val registerUrl: String                  = configuration.get[String]("urls.register")
   lazy val provideContactUrl: String            = configuration.get[String]("urls.provideContact")
   lazy val reportingUrl: String                 = configuration.get[String]("urls.reporting")

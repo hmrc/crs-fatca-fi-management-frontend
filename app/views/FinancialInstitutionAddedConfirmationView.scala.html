@@ -18,26 +18,37 @@
 @import config.FrontendAppConfig
 
 @this(
-    layout: templates.Layout,
-    govukButton: GovukButton,
-    govukPanel: GovukPanel,
-    para: Paragraph,
-    heading: Heading,
-    link: Link,
-    appConfig: FrontendAppConfig
+  layout: templates.Layout,
+  govukButton: GovukButton,
+  govukPanel: GovukPanel,
+  para: Paragraph,
+  heading: Heading,
+  link: Link,
+  appConfig: FrontendAppConfig
 )
 
-@(fiName: String, fiId: String)(implicit request: Request[_], messages: Messages)
+@(fiName: String, fiId: String, confirmationEmails: Option[String])(implicit request: Request[_], messages: Messages)
+
+@panelContent = {
+    @messages("financialInstitutionAddedConfirmation.fiId", fiName) <br><strong>@fiId</strong>
+}
+
+@confirmationText = {
+    @messages("financialInstitutionAddedConfirmation.p1", fiName)
+    @confirmationEmails.map { emails =>
+        @messages("financialInstitutionAddedConfirmation.email", emails)
+    }
+}
 
 @layout(pageTitle = titleNoForm(messages("financialInstitutionAddedConfirmation.title")), showBackLink = false) {
     @govukPanel(
         Panel(
             title = Text(messages("financialInstitutionAddedConfirmation.heading")),
-            content = HtmlContent(s"FI ID for $fiName <br><strong>$fiId</strong>")
+            content = HtmlContent(panelContent)
         )
     )
 
-    @para(Html(messages("financialInstitutionAddedConfirmation.p1", fiName)))
+    @para(confirmationText)
 
     <p class="govuk-body govuk-!-margin-bottom-2 govuk-!-display-none-print">@link(controllers.routes.YourFinancialInstitutionsController.onPageLoad().url, "financialInstitutionAddedConfirmation.p2")</p>
     <p class="govuk-body govuk-!-display-none-print">@link(controllers.routes.IndexController.onPageLoad().url, "financialInstitutionAddedConfirmation.p3")</p>

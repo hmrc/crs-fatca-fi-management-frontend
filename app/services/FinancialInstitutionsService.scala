@@ -19,17 +19,25 @@ package services
 import connectors.FinancialInstitutionsConnector
 import models.FinancialInstitutions.TINType.{CRN, TURN, UTR}
 import models.FinancialInstitutions.*
+import models.email.ContactEmailInfo
+import models.subscription.request.{ContactInformation, IndividualDetails, OrganisationDetails}
 import models.{AddressIncAllFields, UserAnswers}
 import pages.addFinancialInstitution.IsRegisteredBusiness.{FetchedRegisteredAddressPage, ReportForRegisteredBusinessPage}
 import pages.addFinancialInstitution.*
 import pages.changeFinancialInstitution.ChangeFiDetailsInProgressId
 import pages.{CompanyRegistrationNumberPage, TrustURNPage}
+import play.api.Logging
 import uk.gov.hmrc.http.HeaderCarrier
 
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
+import scala.util.control.NonFatal
 
-class FinancialInstitutionsService @Inject() (connector: FinancialInstitutionsConnector) {
+class FinancialInstitutionsService @Inject() (
+  connector: FinancialInstitutionsConnector,
+  subscriptionService: SubscriptionService,
+  emailService: EmailService
+) extends Logging {
 
   def getListOfFinancialInstitutions(subscriptionId: String)(implicit
     hc: HeaderCarrier,
@@ -56,7 +64,62 @@ class FinancialInstitutionsService @Inject() (connector: FinancialInstitutionsCo
   def addFinancialInstitution(subscriptionId: String, userAnswers: UserAnswers)(implicit
     hc: HeaderCarrier,
     ec: ExecutionContext
-  ): Future[SubmitFIDetailsResponse] = connector.addFI(buildCreateFiDetailsRequest(subscriptionId, userAnswers))
+  ): Future[AddedFinancialInstitution] = {
+    val request = buildCreateFiDetailsRequest(subscriptionId, userAnswers)
+
+    for {
+      response           <- connector.addFI(request)
+      confirmationEmails <- sendConfirmationEmails(request, response.fiid)
+    } yield AddedFinancialInstitution(response.fiid, confirmationEmails)
+  }
+
+  private def sendConfirmationEmails(
+    request: CreateFIDetails,
+    fiId: String
+  )(implicit hc: HeaderCarrier, ec: ExecutionContext): Future[List[String]] =
+    subscriptionService
+      .getSubscription(request.SubscriptionID)
+      .flatMap {
+        subscription =>
+          val userContacts = (subscription.primaryContact :: subscription.secondaryContact.toList)
+            .map(toContactEmailInfo)
+
+          val fiContacts =
+            if (request.IsFIUser) {
+              List.empty[ContactEmailInfo]
+            } else {
+              List(request.PrimaryContactDetails, request.SecondaryContactDetails).flatten.map {
+                contact =>
+                  ContactEmailInfo(contact.ContactName, contact.EmailAddress)
+              }
+            }
+
+          val businessName = subscription.businessName.getOrElse(
+            toContactEmailInfo(subscription.primaryContact).name
+          )
+
+          emailService.sendAddFiEmails(
+            userContacts,
+            fiContacts,
+            businessName,
+            request.FIName,
+            fiId
+          )
+      }
+      .recover {
+        case NonFatal(_) =>
+          logger.warn("FinancialInstitutionsService: Failed to send confirmation emails after adding financial institution")
+          List.empty[String]
+      }
+
+  private def toContactEmailInfo(contact: ContactInformation): ContactEmailInfo = {
+    val contactName = contact.contactInformation match {
+      case OrganisationDetails(name)              => name
+      case IndividualDetails(firstName, lastName) => s"$firstName $lastName"
+    }
+
+    ContactEmailInfo(contactName, contact.email)
+  }
 
   def removeFinancialInstitution(details: FIDetail)(implicit
     hc: HeaderCarrier,
@@ -78,6 +141,7 @@ class FinancialInstitutionsService @Inject() (connector: FinancialInstitutionsCo
       GIIN = userAnswers.get(WhatIsGIINPage).map(_.value),
       IsFIUser = userAnswers.get(ReportForRegisteredBusinessPage).contains(true),
       AddressDetails = address,
+      // TODO DAC6-4685: Exclude contact details from the CADX request when the FI is the registered business
       PrimaryContactDetails = extractPrimaryContactDetails(userAnswers),
       SecondaryContactDetails = extractSecondaryContactDetails(userAnswers)
     )).getOrElse(throw new IllegalStateException("Unable to build FIDetail"))
@@ -158,3 +222,5 @@ class FinancialInstitutionsService @Inject() (connector: FinancialInstitutionsCo
       )
 
 }
+
+case class AddedFinancialInstitution(fiid: String, confirmationEmails: List[String])

@@ -20,7 +20,7 @@ import com.google.inject.Inject
 import controllers.actions._
 import controllers.routes
 import models.UserAnswers
-import pages.{FiidPage, Page}
+import pages.{ConfirmationEmailsPage, FiidPage, Page}
 import play.api.i18n.{I18nSupport, MessagesApi}
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
 import repositories.{ChangeUserAnswersRepository, SessionRepository}
@@ -65,9 +65,15 @@ class RegisteredBusinessCheckYourAnswersController @Inject() (
     implicit request =>
       financialInstitutionsService
         .addFinancialInstitution(request.fatcaId, request.userAnswers)
-        .flatMap(
-          resp => Future.fromTry(request.userAnswers.set(FiidPage, resp.fiid))
-        )
+        .flatMap {
+          resp =>
+            Future.fromTry {
+              for {
+                withFiId         <- request.userAnswers.set(FiidPage, resp.fiid)
+                withConfirmation <- withFiId.set(ConfirmationEmailsPage, resp.confirmationEmails)
+              } yield withConfirmation
+            }
+        }
         .flatMap(sessionRepository.set)
         .flatMap(
           _ => changeUserAnswersRepository.clear(request.fatcaId)

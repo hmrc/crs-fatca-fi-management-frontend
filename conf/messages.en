@@ -345,9 +345,12 @@ registeredBusinessCheckYourAnswers.submit.button = Confirm and send
 
 financialInstitutionAddedConfirmation.title = Financial institution added
 financialInstitutionAddedConfirmation.heading = Financial institution added
+financialInstitutionAddedConfirmation.fiId = FI ID for {0}
 financialInstitutionAddedConfirmation.p1 = You will need to provide the FI ID in every file you send to HMRC for {0}.
+financialInstitutionAddedConfirmation.email = We have also sent a confirmation email to {0}.
 financialInstitutionAddedConfirmation.p2 = Back to manage your financial institutions
 financialInstitutionAddedConfirmation.p3 = Back to manage your CRS and FATCA reports
+financialInstitutionAddedConfirmation.emailAddresses = {0} and {1}
 
 yourFinancialInstitutions.title = Your Financial Institutions (Please update as part of DAC6-3048)
 yourFinancialInstitutions.heading = Your Financial Institutions (Please update as part of DAC6-3048)
